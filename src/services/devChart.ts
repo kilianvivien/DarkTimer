@@ -1,4 +1,4 @@
-import type { DevPhase, DevRecipe, ProcessMode } from './recipe';
+import { formatTemperature, getAgitationDescription, type DevPhase, type DevRecipe, type ProcessMode } from './recipe';
 import type { UserSettings } from './userSettings';
 
 /**
@@ -222,22 +222,23 @@ export const BW_DEV_CHART: DevChartEntry[] = [
   { film: 'Kentmere 400', developer: 'Microphen', dilution: 'Stock', iso: 400, devSeconds: 480, tempC: 20, agitationMode: 'every-60s', source: KENTMERE_400_SOURCE },
   { film: 'Kentmere 400', developer: 'Microphen', dilution: '1+1', iso: 400, devSeconds: 900, tempC: 20, agitationMode: 'every-60s', source: KENTMERE_400_SOURCE },
   { film: 'Kentmere 400', developer: 'XTOL', dilution: 'Stock', iso: 400, devSeconds: 540, tempC: 20, agitationMode: 'every-60s' },
+  // Kodak small-tank times assume 5 s of agitation every 30 seconds.
   // Kodak Tri-X 400
-  { film: 'Tri-X 400', developer: 'D-76', dilution: 'Stock', iso: 400, devSeconds: 405, tempC: 20, agitationMode: 'every-60s', source: KODAK_BW_SOURCE },
-  { film: 'Tri-X 400', developer: 'D-76', dilution: '1+1', iso: 400, devSeconds: 585, tempC: 20, agitationMode: 'every-60s', source: 'KODAK TRI-X 400 technical datasheet' },
-  { film: 'Tri-X 400', developer: 'HC-110', dilution: '1+31', iso: 400, devSeconds: 360, tempC: 20, agitationMode: 'every-60s', note: 'Dilution B.', source: KODAK_BW_SOURCE },
-  { film: 'Tri-X 400', developer: 'XTOL', dilution: 'Stock', iso: 400, devSeconds: 420, tempC: 20, agitationMode: 'every-60s', source: KODAK_BW_SOURCE },
+  { film: 'Tri-X 400', developer: 'D-76', dilution: 'Stock', iso: 400, devSeconds: 405, tempC: 20, agitationMode: 'every-30s', source: KODAK_BW_SOURCE },
+  { film: 'Tri-X 400', developer: 'D-76', dilution: '1+1', iso: 400, devSeconds: 585, tempC: 20, agitationMode: 'every-30s', source: 'KODAK TRI-X 400 technical datasheet' },
+  { film: 'Tri-X 400', developer: 'HC-110', dilution: '1+31', iso: 400, devSeconds: 360, tempC: 20, agitationMode: 'every-30s', note: 'Dilution B.', source: KODAK_BW_SOURCE },
+  { film: 'Tri-X 400', developer: 'XTOL', dilution: 'Stock', iso: 400, devSeconds: 420, tempC: 20, agitationMode: 'every-30s', source: KODAK_BW_SOURCE },
   // Kodak T-Max 100
-  { film: 'T-Max 100', developer: 'D-76', dilution: 'Stock', iso: 100, devSeconds: 390, tempC: 20, agitationMode: 'every-60s', source: KODAK_BW_SOURCE },
-  { film: 'T-Max 100', developer: 'HC-110', dilution: '1+31', iso: 100, devSeconds: 360, tempC: 20, agitationMode: 'every-60s', note: 'Dilution B.', source: KODAK_BW_SOURCE },
-  { film: 'T-Max 100', developer: 'XTOL', dilution: 'Stock', iso: 100, devSeconds: 450, tempC: 20, agitationMode: 'every-60s', source: KODAK_BW_SOURCE },
+  { film: 'T-Max 100', developer: 'D-76', dilution: 'Stock', iso: 100, devSeconds: 390, tempC: 20, agitationMode: 'every-30s', source: KODAK_BW_SOURCE },
+  { film: 'T-Max 100', developer: 'HC-110', dilution: '1+31', iso: 100, devSeconds: 360, tempC: 20, agitationMode: 'every-30s', note: 'Dilution B.', source: KODAK_BW_SOURCE },
+  { film: 'T-Max 100', developer: 'XTOL', dilution: 'Stock', iso: 100, devSeconds: 450, tempC: 20, agitationMode: 'every-30s', source: KODAK_BW_SOURCE },
   // Kodak T-Max 400
-  { film: 'T-Max 400', developer: 'D-76', dilution: 'Stock', iso: 400, devSeconds: 450, tempC: 20, agitationMode: 'every-60s', source: KODAK_BW_SOURCE },
-  { film: 'T-Max 400', developer: 'HC-110', dilution: '1+31', iso: 400, devSeconds: 330, tempC: 20, agitationMode: 'every-60s', note: 'Dilution B.', source: KODAK_BW_SOURCE },
-  { film: 'T-Max 400', developer: 'XTOL', dilution: 'Stock', iso: 400, devSeconds: 390, tempC: 20, agitationMode: 'every-60s', source: KODAK_BW_SOURCE },
+  { film: 'T-Max 400', developer: 'D-76', dilution: 'Stock', iso: 400, devSeconds: 450, tempC: 20, agitationMode: 'every-30s', source: KODAK_BW_SOURCE },
+  { film: 'T-Max 400', developer: 'HC-110', dilution: '1+31', iso: 400, devSeconds: 330, tempC: 20, agitationMode: 'every-30s', note: 'Dilution B.', source: KODAK_BW_SOURCE },
+  { film: 'T-Max 400', developer: 'XTOL', dilution: 'Stock', iso: 400, devSeconds: 390, tempC: 20, agitationMode: 'every-30s', source: KODAK_BW_SOURCE },
   // Kodak T-Max P3200 at EI 3200
-  { film: 'T-Max P3200', developer: 'D-76', dilution: 'Stock', iso: 3200, devSeconds: 840, tempC: 20, agitationMode: 'every-60s', source: TMAX_P3200_SOURCE },
-  { film: 'T-Max P3200', developer: 'XTOL', dilution: 'Stock', iso: 3200, devSeconds: 810, tempC: 20, agitationMode: 'every-60s', source: TMAX_P3200_SOURCE },
+  { film: 'T-Max P3200', developer: 'D-76', dilution: 'Stock', iso: 3200, devSeconds: 840, tempC: 20, agitationMode: 'every-30s', source: TMAX_P3200_SOURCE },
+  { film: 'T-Max P3200', developer: 'XTOL', dilution: 'Stock', iso: 3200, devSeconds: 810, tempC: 20, agitationMode: 'every-30s', source: TMAX_P3200_SOURCE },
   // CineStill BwXX (ISO 250; Eastman Double-X / 5222 emulsion)
   { film: 'CineStill BwXX', developer: 'D-76', dilution: 'Stock', iso: 250, devSeconds: 420, tempC: 20, agitationMode: 'every-60s', source: CINESTILL_BWXX_SOURCE },
   { film: 'CineStill BwXX', developer: 'D-76', dilution: '1+1', iso: 250, devSeconds: 600, tempC: 20, agitationMode: 'every-60s', source: CINESTILL_BWXX_SOURCE },
@@ -300,42 +301,105 @@ function normalizeName(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function developerMatches(query: string, entryDeveloper: string): boolean {
+/**
+ * How well a query names a chart entry. Higher is better; 0 is no match.
+ * Callers keep only the best-scoring tier, so an exact "D-76" query returns
+ * the D-76 rows and only falls back to the near-identical ID-11 rows when the
+ * chart has no D-76 data for that film.
+ */
+const MATCH_EXACT = 3;
+const MATCH_PARTIAL = 2;
+const MATCH_ALIAS = 1;
+
+function matchScore(query: string, entryName: string, aliases: string[][]): number {
   const q = normalizeName(query);
-  const e = normalizeName(entryDeveloper);
+  const e = normalizeName(entryName);
 
   if (!q || !e) {
-    return false;
+    return 0;
   }
 
-  if (q === e || q.includes(e) || e.includes(q)) {
-    return true;
+  if (q === e) {
+    return MATCH_EXACT;
   }
 
-  return DEVELOPER_ALIASES.some(
+  // Partial matches need some letters, so a bare "400" or "100" does not
+  // match every film with that speed in its name.
+  if (/[a-z]/.test(q) && (q.includes(e) || e.includes(q))) {
+    return MATCH_PARTIAL;
+  }
+
+  const isAliasMatch = aliases.some(
     (group) =>
       group.some((alias) => q === alias || q.includes(alias)) &&
       group.some((alias) => e === alias || e.includes(alias)),
   );
+
+  return isAliasMatch ? MATCH_ALIAS : 0;
 }
 
-function filmMatches(query: string, entryFilm: string): boolean {
-  const q = normalizeName(query);
-  const e = normalizeName(entryFilm);
+function keepBestMatches<T>(items: T[], score: (item: T) => number): T[] {
+  let best = 0;
+  const scored = items.map((item) => {
+    const value = score(item);
+    best = Math.max(best, value);
+    return { item, value };
+  });
 
-  if (!q || !e) {
-    return false;
+  return best === 0 ? [] : scored.filter(({ value }) => value === best).map(({ item }) => item);
+}
+
+// Dilution spellings that mean the same thing: "1:1" / "1+1", "Stock" /
+// "undiluted" / blank, and Kodak's HC-110 letter dilutions.
+const DILUTION_ALIASES: Record<string, string> = {
+  '': 'stock',
+  stock: 'stock',
+  undiluted: 'stock',
+  fullstrength: 'stock',
+  b: '1+31',
+  dilb: '1+31',
+  dilutionb: '1+31',
+  e: '1+47',
+  dile: '1+47',
+  dilutione: '1+47',
+  h: '1+63',
+  dilh: '1+63',
+  dilutionh: '1+63',
+};
+
+function normalizeDilution(value: string): string {
+  const compact = value.toLowerCase().replace(/\s+/g, '');
+  const ratio = compact.match(/^(\d+)[+:/](\d+)$/);
+
+  if (ratio) {
+    return `${ratio[1]}+${ratio[2]}`;
   }
 
-  if (q === e || q.includes(e) || e.includes(q)) {
-    return true;
+  const key = compact.replace(/[^a-z0-9]/g, '');
+  return DILUTION_ALIASES[key] ?? key;
+}
+
+/**
+ * Chart rows for a film/developer pair, best-matching names only. When the
+ * film query is ambiguous (e.g. "Delta"), a requested ISO equal to one film's
+ * box speed narrows it to that film.
+ */
+function findChartEntries(film: string, developer: string, iso?: number): DevChartEntry[] {
+  let entries = keepBestMatches(BW_DEV_CHART, (entry) => matchScore(film, entry.film, FILM_ALIASES));
+
+  const films = new Set(entries.map((entry) => entry.film));
+  if (films.size > 1 && iso !== undefined) {
+    const atBoxSpeed = entries.filter((entry) => entry.iso === iso);
+    if (atBoxSpeed.length > 0) {
+      entries = atBoxSpeed;
+    }
   }
 
-  return FILM_ALIASES.some(
-    (group) =>
-      group.some((alias) => q === alias || q.includes(alias)) &&
-      group.some((alias) => e === alias || e.includes(alias)),
-  );
+  if (!developer.trim()) {
+    return entries;
+  }
+
+  return keepBestMatches(entries, (entry) => matchScore(developer, entry.developer, DEVELOPER_ALIASES));
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -382,7 +446,7 @@ function buildBwRecipe(
     {
       name: 'Developer',
       duration: adjustment?.devSeconds ?? entry.devSeconds,
-      agitation: 'Agitate every 1 minute.',
+      agitation: getAgitationDescription(entry.agitationMode),
       agitationMode: entry.agitationMode,
     },
     { name: 'Stop Bath', duration: settings.defaultStopBath, agitation: 'Stand.', agitationMode: 'stand' },
@@ -456,22 +520,21 @@ export function findDevChartRecipes(
     return [];
   }
 
-  const matches = BW_DEV_CHART.filter(
-    (entry) => filmMatches(film, entry.film) && developerMatches(developer, entry.developer),
-  );
+  const targetIso = Number.isFinite(iso) && iso > 0 ? iso : undefined;
+  const targetTempC = Number.isFinite(tempC) && tempC > 0 ? tempC : DEFAULT_CHART_TEMP_C;
+
+  const matches = developer.trim() ? findChartEntries(film, developer, targetIso) : [];
 
   if (matches.length === 0) {
     return [];
   }
 
   // Prefer the requested dilution when the chart has it.
-  const dilutionMatches = dilution.trim()
-    ? matches.filter((entry) => normalizeName(entry.dilution) === normalizeName(dilution))
+  const requestedDilution = dilution.trim() ? normalizeDilution(dilution) : null;
+  const dilutionMatches = requestedDilution
+    ? matches.filter((entry) => normalizeDilution(entry.dilution) === requestedDilution)
     : [];
   const selected = dilutionMatches.length > 0 ? dilutionMatches : matches;
-
-  const targetIso = Number.isFinite(iso) && iso > 0 ? iso : undefined;
-  const targetTempC = Number.isFinite(tempC) && tempC > 0 ? tempC : DEFAULT_CHART_TEMP_C;
 
   return selected.map((entry) => {
     const adjustIso = targetIso !== undefined && targetIso !== entry.iso;
@@ -500,4 +563,50 @@ export function findDevChartRecipes(
       estimateNote: `Rough estimate (${parts.join(', ')}) — developer time scaled with generic compensation factors. Treat with caution and verify before committing chemistry.`,
     });
   });
+}
+
+const MAX_REFERENCE_ROWS = 10;
+
+function formatDuration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
+/**
+ * Chart rows to hand an AI model as grounding for a lookup: the requested
+ * film/developer pair first, then other developers for the same film so the
+ * model can calibrate. Rows stay at their published ISO and temperature; the
+ * model is asked to do (and flag) any compensation itself.
+ */
+export function findDevChartReferences(
+  film: string,
+  developer: string,
+  processMode: ProcessMode,
+  iso?: number,
+): DevChartEntry[] {
+  if (processMode !== 'bw' || !film.trim()) {
+    return [];
+  }
+
+  const targetIso = iso !== undefined && Number.isFinite(iso) && iso > 0 ? iso : undefined;
+  const filmRows = findChartEntries(film, '', targetIso);
+  const requested = developer.trim() ? findChartEntries(film, developer, targetIso) : [];
+  const others = filmRows.filter((entry) => !requested.includes(entry));
+
+  return [...requested, ...others].slice(0, MAX_REFERENCE_ROWS);
+}
+
+export function formatDevChartReference(entry: DevChartEntry): string {
+  return [
+    entry.film,
+    entry.developer,
+    entry.dilution,
+    `EI ${entry.iso}`,
+    formatTemperature(entry.tempC),
+    `developer ${formatDuration(entry.devSeconds)} (${entry.devSeconds}s)`,
+    `agitation ${entry.agitationMode}`,
+    entry.source ?? 'source not recorded',
+    entry.note,
+  ].filter(Boolean).join(' | ');
 }

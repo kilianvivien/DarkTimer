@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BW_DEV_CHART, findDevChartRecipes } from './devChart';
+import { BW_DEV_CHART, findDevChartRecipes, findDevChartReferences, formatDevChartReference } from './devChart';
 import { FILM_STOCK_OPTIONS } from './searchCatalog';
 import { DEFAULT_SETTINGS } from './userSettings';
 
@@ -228,5 +228,55 @@ describe('devChart', () => {
     expect(recipe.phases[0].duration).toBe(437);
     expect(recipe.notes).toMatch(/ISO 400 → 800/);
     expect(recipe.notes).toMatch(/20°C → 24°C/);
+  });
+
+  it('prefers exact developer names over aliases', () => {
+    const recipes = findDevChartRecipes('Tri-X 400', 'D-76', 'Stock', 400, 'bw', DEFAULT_SETTINGS);
+
+    expect(recipes).toHaveLength(1);
+    expect(recipes[0].developer).toBe('D-76');
+  });
+
+  it('understands dilution spellings like 1:1 and HC-110 dilution B', () => {
+    const [d76] = findDevChartRecipes('Tri-X 400', 'D-76', '1:1', 400, 'bw', DEFAULT_SETTINGS);
+    expect(d76.dilution).toBe('1+1');
+
+    const recipes = findDevChartRecipes('T-Max 400', 'HC-110', 'Dilution B', 400, 'bw', DEFAULT_SETTINGS);
+    expect(recipes).toHaveLength(1);
+    expect(recipes[0].dilution).toBe('1+31');
+
+    const [stock] = findDevChartRecipes('HP5 Plus', 'ID-11', 'undiluted', 400, 'bw', DEFAULT_SETTINGS);
+    expect(stock.dilution).toBe('Stock');
+  });
+
+  it('uses the requested ISO to pick between films with similar names', () => {
+    const recipes = findDevChartRecipes('Delta', 'XTOL', 'Stock', 400, 'bw', DEFAULT_SETTINGS);
+
+    expect(recipes.map((recipe) => recipe.film)).toEqual(['Delta 400']);
+  });
+
+  it('does not match films on a bare speed number', () => {
+    expect(findDevChartRecipes('400', 'XTOL', 'Stock', 400, 'bw', DEFAULT_SETTINGS)).toEqual([]);
+  });
+
+  it('uses Kodak small-tank agitation every 30 seconds for Kodak rows', () => {
+    const [triX] = findDevChartRecipes('Tri-X 400', 'XTOL', 'Stock', 400, 'bw', DEFAULT_SETTINGS);
+    const [hp5] = findDevChartRecipes('HP5 Plus', 'XTOL', 'Stock', 400, 'bw', DEFAULT_SETTINGS);
+
+    expect(triX.phases[0]).toMatchObject({ agitationMode: 'every-30s', agitation: 'Agitate every 30 seconds.' });
+    expect(hp5.phases[0]).toMatchObject({ agitationMode: 'every-60s', agitation: 'Agitate every 1 minute.' });
+  });
+
+  it('lists the requested pair first in AI reference rows, then the same film in other developers', () => {
+    const rows = findDevChartReferences('HP5 Plus', 'Rodinal', 'bw', 400);
+
+    expect(rows.length).toBeGreaterThan(2);
+    expect(rows.length).toBeLessThanOrEqual(10);
+    expect(rows.slice(0, 2).map((row) => `${row.developer} ${row.dilution}`)).toEqual(['Rodinal 1+25', 'Rodinal 1+50']);
+    expect(rows.every((row) => row.film === 'HP5 Plus')).toBe(true);
+    expect(formatDevChartReference(rows[0])).toBe(
+      'HP5 Plus | Rodinal | 1+25 | EI 400 | 20°C | developer 6:00 (360s) | agitation every-60s | ILFORD HP5 Plus technical datasheet (November 2018)',
+    );
+    expect(findDevChartReferences('Portra 400', 'C-41', 'color', 400)).toEqual([]);
   });
 });

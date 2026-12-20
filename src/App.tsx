@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, startTransition, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ManualTimerForm } from './components/ManualTimerForm';
+import { GithubIcon } from './components/GithubIcon';
 import { DevRecipe, type Session } from './services/recipe';
 import { deletePreset, savePreset, updatePreset } from './services/presets';
 import type { Preset } from './services/presets';
@@ -9,7 +10,6 @@ import {
   Library,
   Settings,
   Sliders,
-  Github,
   FlaskConical,
   Ellipsis,
   Share,
@@ -551,7 +551,7 @@ export default function App() {
               className="ml-2 p-2 text-ui-gray hover:text-white transition-colors"
               aria-label="GitHub repository"
             >
-              <Github size={16} />
+              <GithubIcon size={16} />
             </a>
             {/* Info button — always visible */}
             <button
@@ -624,7 +624,7 @@ export default function App() {
             className="flex h-11 w-full items-center justify-center rounded-[1.2rem] text-ui-gray transition-colors hover:bg-white/[0.05] hover:text-white"
             aria-label="GitHub repository"
           >
-            <Github size={17} />
+            <GithubIcon size={17} />
           </a>
           <button
             onClick={() => setShowHelp(true)}

@@ -907,7 +907,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
           }
         >
           <p className="text-xs font-mono text-ui-gray leading-relaxed">
-            Use Gemini if you want the current Google-based recipe lookup flow.
+            Use Gemini Helium (with Gemini 3.5 Flash-Lite and Google Search as fallback) to look up film recipes, checked against the built-in chart.
           </p>
           <div className="space-y-1">
             <label className="mono-label">Gemini Key</label>
@@ -958,7 +958,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
           }
         >
           <p className="text-xs font-mono text-ui-gray leading-relaxed">
-            Use Mistral with built-in web search to look up recent film recipes with `mistral-small-latest`.
+            Use Mistral Large with web search (Mistral Medium, then Mistral 5 Flash and Nano as fallbacks) to look up film recipes, checked against the built-in chart.
           </p>
           <div className="space-y-1">
             <label className="mono-label">Mistral Key</label>
