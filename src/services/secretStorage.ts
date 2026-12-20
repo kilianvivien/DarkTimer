@@ -79,7 +79,7 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function base64ToUint8Array(value: string): Uint8Array {
+function base64ToUint8Array(value: string): Uint8Array<ArrayBuffer> {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
 
@@ -92,7 +92,7 @@ function base64ToUint8Array(value: string): Uint8Array {
 
 async function deriveEncryptionKey(
   passphrase: string,
-  salt: Uint8Array,
+  salt: Uint8Array<ArrayBuffer>,
   iterations: number,
 ): Promise<CryptoKey> {
   const subtle = ensureCrypto().subtle;
