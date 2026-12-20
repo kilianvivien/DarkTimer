@@ -5,6 +5,7 @@ import {
   buildRecipeLookupUserPrompt,
   normalizeDevResponse,
   parseJsonResponse,
+  sanitizeWebSources,
 } from './aiShared';
 
 describe('aiShared helpers', () => {
@@ -34,6 +35,9 @@ describe('aiShared helpers', () => {
     expect(userPrompt).toContain('ISO 400');
     expect(userPrompt).toContain('1+25');
     expect(userPrompt).toContain('Black & White');
+    expect(userPrompt).toContain('Reference data from DarkTimer');
+    expect(userPrompt).toContain('KODAK Processing Black-and-White Films bulletin');
+    expect(systemPrompt).toContain('web search');
     expect(combinedPrompt).toContain(systemPrompt);
     expect(combinedPrompt).toContain(userPrompt);
   });
@@ -96,5 +100,32 @@ describe('aiShared helpers', () => {
         { processMode: 'bw', tempC: 20 },
       ),
     ).toBeNull();
+  });
+
+  it('tells the model when the built-in chart has nothing for the film', () => {
+    const userPrompt = buildRecipeLookupUserPrompt({
+      film: 'Mystery Film',
+      developer: 'Rodinal',
+      iso: '100',
+      tempC: 20,
+      dilution: '',
+      processMode: 'bw',
+    });
+
+    expect(userPrompt).toContain('built-in chart has no rows for this film');
+  });
+
+  it('keeps only safe, unique web source links', () => {
+    expect(sanitizeWebSources([
+      { title: 'Ilford', url: 'https://www.ilfordphoto.com/hp5.pdf' },
+      { title: 'Again', url: 'https://www.ilfordphoto.com/hp5.pdf' },
+      { title: 'Script', url: 'javascript:alert(1)' },
+      { url: 'http://example.com/page' },
+      { title: 'Broken', url: 'https://' },
+      null,
+    ])).toEqual([
+      { title: 'Ilford', url: 'https://www.ilfordphoto.com/hp5.pdf' },
+      { title: 'example.com', url: 'http://example.com/page' },
+    ]);
   });
 });

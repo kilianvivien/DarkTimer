@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
-import { ArrowRightLeft, CircleAlert, Loader2, RotateCcw, Search, Settings, Sparkles } from 'lucide-react';
+import { ArrowRightLeft, CircleAlert, ExternalLink, Loader2, RotateCcw, Search, Settings, Sparkles } from 'lucide-react';
 import { getDevTimes, type DevResponse } from '../services/ai';
 import { AIRecipeError, type AIErrorCode } from '../services/aiErrors';
 import { motion, AnimatePresence } from 'motion/react';
@@ -795,6 +795,27 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               </span>
             ) : null}
           </div>
+
+          {resultSource !== 'chart' && results.webSources && results.webSources.length > 0 ? (
+            <div className="space-y-2 border border-dark-border bg-black/20 px-4 py-3">
+              <p className="mono-label">Web sources checked</p>
+              <ul className="space-y-1">
+                {results.webSources.map((webSource) => (
+                  <li key={webSource.url} className="min-w-0">
+                    <a
+                      href={webSource.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex max-w-full items-center gap-1 text-xs font-mono text-ui-gray hover:text-white"
+                    >
+                      <span className="truncate">{webSource.title}</span>
+                      <ExternalLink size={10} className="shrink-0" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:items-start">
             {results.options.map((option, index) => {
