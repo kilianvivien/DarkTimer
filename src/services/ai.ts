@@ -1,5 +1,3 @@
-import { getGeminiDevTimes } from './gemini';
-import { getMistralDevTimes } from './mistral';
 import { AIRecipeError } from './aiErrors';
 import type { ProcessMode } from './recipe';
 import type { AIProvider } from './settings';
@@ -17,10 +15,11 @@ export async function getDevTimes(
   dilution: string,
   processMode: ProcessMode,
 ): Promise<DevResponse> {
-  const response =
-    provider === 'mistral'
-      ? await getMistralDevTimes(apiKey, film, developer, iso, tempC, dilution, processMode)
-      : await getGeminiDevTimes(apiKey, film, developer, iso, tempC, dilution, processMode);
+  const lookup = provider === 'mistral'
+    ? (await import('./mistral')).getMistralDevTimes
+    : (await import('./gemini')).getGeminiDevTimes;
+  // Each Ask or Retry action authorizes a single provider request.
+  const response = await lookup(apiKey, film, developer, iso, tempC, dilution, processMode, true);
 
   if (response.options.length === 0) {
     throw new AIRecipeError('no_results', provider);

@@ -71,8 +71,8 @@ export default defineConfig(() => {
               icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
             },
             {
-              name: 'AI Recipe Search',
-              short_name: 'AI Search',
+              name: 'Find times',
+              short_name: 'Find',
               url: '/?view=ai',
               icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
             },

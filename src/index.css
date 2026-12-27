@@ -25,7 +25,7 @@
    */
   :root[data-theme="safelight"] {
     --color-white: #ff2b2b;
-    --color-ui-gray: #991f1f;
+    --color-ui-gray: #ef3535;
     --color-dark-panel: #0a0202;
     --color-dark-border: #2b0808;
     --color-accent-red: #ff1a1a;
@@ -397,4 +397,48 @@
 }
 ::-webkit-scrollbar-thumb {
   @apply bg-dark-border;
+}
+
+/* Keep the phase and its cues in view when the screen is short. */
+.timer-shell {
+  overflow-wrap: anywhere;
+}
+.timer-shell:fullscreen, .timer-shell.fixed {
+  overflow-y: auto;
+}
+.timer-main [role="timer"] {
+  font-size: min(20vw, 14dvh, 8rem);
+}
+@media (max-height: 850px) {
+  .timer-main, .timer-sidebar {
+    padding: .75rem;
+    gap: .5rem;
+  }
+  .timer-main > *, .timer-sidebar > * {
+    margin-block: 0;
+  }
+  .timer-main button, .timer-agitation {
+    padding-block: .5rem;
+  }
+  .timer-upcoming {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .timer-sidebar {
+    overflow-y: auto;
+    padding-bottom: 4.5rem;
+  }
+  .timer-main [role="timer"] {
+    padding-block: .25rem;
+  }
+  .timer-main {
+    justify-content: safe center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
 }

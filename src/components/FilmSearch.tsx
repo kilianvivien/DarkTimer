@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { ArrowRightLeft, CircleAlert, ExternalLink, Loader2, RotateCcw, Search, Settings, Sparkles } from 'lucide-react';
 import { getDevTimes, type DevResponse } from '../services/ai';
 import { AIRecipeError, type AIErrorCode } from '../services/aiErrors';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { DevRecipe, ProcessMode, formatTemperature, getProcessLabel } from '../services/recipe';
 import { getDefaultTemperatureForMode } from '../services/settings';
 import { ProcessModeSwitch } from './ProcessModeSwitch';
@@ -17,28 +17,20 @@ import {
   filterCatalogByProcessMode,
 } from '../services/searchCatalog';
 import { SearchableField } from './SearchableField';
-import { getCachedAiRecipe, saveCachedAiRecipe } from '../services/storage';
-import { findDevChartRecipes } from '../services/devChart';
+import { saveCachedAiRecipe } from '../services/storage';
+import { findLocal, normalizeQuery, sourced, buildAiCacheKey, type SearchQuery } from '../services/lookup';
 import { ThemedSelectField } from './ThemedSelectField';
 
 interface FilmSearchProps {
   apiKeys: Record<AIProvider, string>;
   hasEncryptedApiKeys: boolean;
   isVaultLocked: boolean;
+  onManual?: (query: SearchQuery) => void;
   onRecipeFound: (recipe: DevRecipe) => void;
   onOpenSettings: () => void;
   onProviderChange: (provider: AIProvider) => Promise<void>;
   onSavePreset: (recipe: DevRecipe) => Promise<void>;
   settings: UserSettings;
-}
-
-interface SearchQuery {
-  film: string;
-  developer: string;
-  dilution: string;
-  iso: number;
-  tempC: number;
-  processMode: ProcessMode;
 }
 
 interface SearchErrorState {
@@ -61,28 +53,6 @@ const PROVIDER_LABELS: Record<AIProvider, string> = {
 
 function getTotalRecipeDuration(recipe: DevRecipe): number {
   return recipe.phases.reduce((total, phase) => total + phase.duration, 0);
-}
-
-function normalizeQuery(query: SearchQuery): SearchQuery {
-  return {
-    ...query,
-    film: query.film.trim(),
-    developer: query.developer.trim(),
-    dilution: query.dilution.trim(),
-  };
-}
-
-function buildAiCacheKey(provider: AIProvider, query: SearchQuery): string {
-  const normalized = normalizeQuery(query);
-  return JSON.stringify({
-    provider,
-    film: normalized.film.toLowerCase(),
-    developer: normalized.developer.toLowerCase(),
-    dilution: normalized.dilution.toLowerCase(),
-    iso: normalized.iso,
-    tempC: normalized.tempC,
-    processMode: normalized.processMode,
-  });
 }
 
 function buildSearchError(provider: AIProvider, error: unknown): SearchErrorState {
@@ -188,6 +158,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
   isVaultLocked,
   onOpenSettings,
   onProviderChange,
+  onManual,
   onRecipeFound,
   onSavePreset,
   settings,
@@ -204,7 +175,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
   const [resultProvider, setResultProvider] = useState<AIProvider | null>(null);
   const [resultSource, setResultSource] = useState<'ai' | 'cache' | 'chart' | null>(null);
   const [searchError, setSearchError] = useState<SearchErrorState | null>(null);
-  const [showMissingKeyWarning, setShowMissingKeyWarning] = useState(false);
+  const [chartCount, setChartCount] = useState(0);
   const [hasSearched, setHasSearched] = useState(false);
   const [savingRecipeIndex, setSavingRecipeIndex] = useState<number | null>(null);
   const [lastSubmittedQuery, setLastSubmittedQuery] = useState<SearchQuery | null>(null);
@@ -217,10 +188,6 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
   const pullActiveRef = useRef(false);
   const pullDistanceRef = useRef(0);
   const latestRequestIdRef = useRef(0);
-
-  useEffect(() => {
-    setProvider(settings.aiProvider);
-  }, [settings.aiProvider]);
 
   useEffect(() => {
     setProvider(settings.aiProvider);
@@ -258,6 +225,8 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
   };
 
   const handleProviderChange = (nextProvider: AIProvider) => {
+    ++latestRequestIdRef.current;
+    setLoading(false);
     setProvider(nextProvider);
     void onProviderChange(nextProvider);
   };
@@ -267,152 +236,62 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
     setResults(null);
     setResultProvider(null);
     setResultSource(null);
-    setShowMissingKeyWarning(false);
+    setChartCount(0);
 
     if (!preserveSearchedState) {
+      setLastSubmittedQuery(null);
       setHasSearched(false);
     }
   };
 
-  const tryChartLookup = (query: SearchQuery): boolean => {
-    const chartOptions = findDevChartRecipes(
-      query.film,
-      query.developer,
-      query.dilution,
-      query.iso,
-      query.processMode,
-      settings,
-      query.tempC,
-    );
+  useEffect(() => {
+    // Editing an input immediately invalidates pending responses and retries.
+    ++latestRequestIdRef.current;
+    setLoading(false);
+    resetSearchUi(false);
+  }, [film, developer, dilution, processMode, iso, tempC]);
 
-    if (chartOptions.length === 0) {
-      return false;
-    }
+  const currentQuery = { film, developer, dilution, iso, tempC, processMode };
+  const canAsk = !isOffline && !!apiKeys[provider]?.trim();
 
-    setResults({ options: chartOptions, confidence: 'chart' });
-    setResultProvider(null);
-    setResultSource('chart');
-    setHasSearched(true);
-    return true;
-  };
-
-  const executeSearch = async (
-    query: SearchQuery,
-    nextProvider: AIProvider,
-    options: {
-      showKeyWarning?: boolean;
-      persistQuery?: boolean;
-      preserveSearchedState?: boolean;
-    } = {},
-  ) => {
-    const {
-      showKeyWarning = false,
-      persistQuery = true,
-      preserveSearchedState = true,
-    } = options;
-    const normalizedQuery = normalizeQuery(query);
-    const apiKey = apiKeys[nextProvider]?.trim() ?? '';
-
-    resetSearchUi(preserveSearchedState);
-
-    if (!normalizedQuery.film || !normalizedQuery.developer) {
-      setSearchError({
-        code: 'validation',
-        provider: nextProvider,
-        retryable: false,
-        title: 'Add a film and developer',
-        message: 'Enter at least a film stock and developer before asking AI.',
-      });
-      return;
-    }
-
-    if (!apiKey) {
-      // No key: still useful — fall back to the built-in offline chart.
-      if (tryChartLookup(normalizedQuery)) {
-        return;
-      }
-
-      if (showKeyWarning) {
-        setShowMissingKeyWarning(true);
-        setSearchError(buildOfflineDatabaseMissError(nextProvider, normalizedQuery, 'missing-key'));
-      }
-      return;
-    }
-
-    if (isOffline) {
-      const cached = await getCachedAiRecipe(buildAiCacheKey(nextProvider, normalizedQuery));
-
-      if (cached) {
-        setResults(cached);
-        setResultProvider(nextProvider);
-        setResultSource('cache');
-        setHasSearched(true);
-        return;
-      }
-
-      if (tryChartLookup(normalizedQuery)) {
-        return;
-      }
-
-      setSearchError(buildOfflineDatabaseMissError(nextProvider, normalizedQuery, 'offline'));
-      return;
-    }
-
-    const requestId = latestRequestIdRef.current + 1;
-    latestRequestIdRef.current = requestId;
+  const executeSearch = async (input: SearchQuery, live?: AIProvider) => {
+    const query = normalizeQuery(input);
+    const id = ++latestRequestIdRef.current;
+    resetSearchUi();
+    setLoading(false);
+    setLastSubmittedQuery(live ? query : null);
+    if (!query.film || !query.developer) return;
+    if (live && (!navigator.onLine || !apiKeys[live]?.trim())) return;
     setLoading(true);
     setHasSearched(true);
-
-    if (persistQuery) {
-      setLastSubmittedQuery(normalizedQuery);
-    }
-
     try {
-      const response = await getDevTimes(
-        nextProvider,
-        apiKey,
-        normalizedQuery.film,
-        normalizedQuery.developer,
-        String(normalizedQuery.iso),
-        normalizedQuery.tempC,
-        normalizedQuery.dilution,
-        normalizedQuery.processMode,
-      );
-
-      if (requestId !== latestRequestIdRef.current) {
+      if (!live) {
+        const local = await findLocal(query, settings);
+        if (id !== latestRequestIdRef.current) return;
+        if (!local.options.length) {
+          const miss = buildOfflineDatabaseMissError(provider, query, isOffline ? 'offline' : 'missing-key');
+          if (canAsk) miss.message = 'No chart or cache match. Try Manual or request a live lookup.';
+          setSearchError(miss);
+          return;
+        }
+        setChartCount(local.chartCount);
+        setResults(local);
+        setResultSource(local.chartCount ? 'chart' : 'cache');
         return;
       }
-
-      setResults(response);
-      setResultProvider(nextProvider);
+      const response = await getDevTimes(live, apiKeys[live].trim(), query.film, query.developer,
+        String(query.iso), query.tempC, query.dilution, query.processMode);
+      if (id !== latestRequestIdRef.current) return;
+      setResults(sourced(response, 'Live ' + PROVIDER_LABELS[live]));
+      setResultProvider(live);
       setResultSource('ai');
-      await saveCachedAiRecipe(buildAiCacheKey(nextProvider, normalizedQuery), response);
+      // Ready for gestures as soon as the result is visible. A slow cache write
+      // cannot block a clear, resurrect results or turn a success into an error.
+      void saveCachedAiRecipe(buildAiCacheKey(live, query), response).catch(() => {});
     } catch (error) {
-      if (requestId !== latestRequestIdRef.current) {
-        return;
-      }
-
-      const fallback = await getCachedAiRecipe(buildAiCacheKey(nextProvider, normalizedQuery));
-      if (fallback && error instanceof AIRecipeError && (error.code === 'network' || error.code === 'offline' || error.code === 'unavailable')) {
-        setResults(fallback);
-        setResultProvider(nextProvider);
-        setResultSource('cache');
-        return;
-      }
-
-      if (
-        error instanceof AIRecipeError &&
-        (error.code === 'network' || error.code === 'offline' || error.code === 'unavailable') &&
-        tryChartLookup(normalizedQuery)
-      ) {
-        return;
-      }
-
-      setSearchError(buildSearchError(nextProvider, error));
+      if (id === latestRequestIdRef.current) setSearchError(buildSearchError(live ?? provider, error));
     } finally {
-      if (requestId === latestRequestIdRef.current) {
-        setLoading(false);
-      }
+      if (id === latestRequestIdRef.current) setLoading(false);
     }
   };
 
@@ -481,18 +360,14 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
 
     resetSearchUi(false);
 
-    if (!lastSubmittedQuery || isOffline) {
+    if (!lastSubmittedQuery || !canAsk) {
       return;
     }
 
     setIsRefreshing(true);
 
     try {
-      await executeSearch(lastSubmittedQuery, provider, {
-        showKeyWarning: false,
-        persistQuery: false,
-        preserveSearchedState: false,
-      });
+      await executeSearch(lastSubmittedQuery, provider);
     } finally {
       setIsRefreshing(false);
     }
@@ -504,39 +379,20 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
     }
 
     if (pullDistance >= REFRESH_THRESHOLD_PX) {
-      return lastSubmittedQuery && !isOffline ? `Release to retry with ${PROVIDER_LABELS[provider]}` : 'Release to clear';
+      return lastSubmittedQuery && canAsk ? `Release to retry with ${PROVIDER_LABELS[provider]}` : 'Release to clear';
     }
 
-    return lastSubmittedQuery && !isOffline ? `Pull to retry with ${PROVIDER_LABELS[provider]}` : 'Pull to clear';
-  }, [isRefreshing, isOffline, lastSubmittedQuery, provider, pullDistance]);
+    return lastSubmittedQuery && canAsk ? `Pull to retry with ${PROVIDER_LABELS[provider]}` : 'Pull to clear';
+  }, [isRefreshing, canAsk, lastSubmittedQuery, provider, pullDistance]);
 
   const handleSearch = async (event: React.FormEvent) => {
     event.preventDefault();
 
-    await executeSearch(
-      {
-        film,
-        developer,
-        dilution,
-        iso,
-        tempC,
-        processMode,
-      },
-      provider,
-      { showKeyWarning: true, persistQuery: true },
-    );
+    await executeSearch(currentQuery);
   };
 
   const handleRetry = () => {
-    if (!lastSubmittedQuery || loading) {
-      return;
-    }
-
-    void executeSearch(lastSubmittedQuery, provider, {
-      showKeyWarning: true,
-      persistQuery: false,
-      preserveSearchedState: true,
-    });
+    if (lastSubmittedQuery && !loading && canAsk) void executeSearch(lastSubmittedQuery, provider);
   };
 
   const handleAlternateProvider = () => {
@@ -551,17 +407,13 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
       return;
     }
 
-    void executeSearch(lastSubmittedQuery, alternateProvider, {
-      showKeyWarning: false,
-      persistQuery: false,
-      preserveSearchedState: true,
-    });
+    void executeSearch(lastSubmittedQuery, alternateProvider);
   };
 
   return (
     <div
       className="w-full max-w-2xl md:max-w-5xl space-y-8"
-      aria-label="AI search"
+      aria-label="Recipe search"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={() => {
@@ -657,7 +509,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               ))}
             </div>
             <p className="text-xs text-ui-gray font-mono">
-              The AI search form mirrors Manual mode on purpose, then adds provider-specific lookup on top.
+              Find times stays on this device. Ask sends film, developer, dilution, ISO, process and temperature to {PROVIDER_LABELS[provider]} with chart references. The provider may search the web.
             </p>
           </div>
 
@@ -668,8 +520,11 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               className="flex-1 utilitarian-button bg-white text-black font-bold py-4 hover:bg-accent-red hover:text-white hover:border-accent-red flex items-center justify-center space-x-2 disabled:opacity-50"
             >
               {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-              <span>{isOffline ? 'Search Offline' : 'Ask AI'}</span>
+              <span>Find times</span>
             </button>
+            {canAsk && <button type="button" className="flex-1 utilitarian-button py-4"
+              disabled={loading || !film.trim() || !developer.trim()}
+              onClick={() => void executeSearch(currentQuery, provider)}>Ask {PROVIDER_LABELS[provider]}</button>}
           </div>
 
           {isOffline ? (
@@ -685,12 +540,12 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
           <div className="utilitarian-border bg-dark-panel p-5 md:p-6 space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-2">
-                <p className="mono-label text-accent-red">AI lookup in progress</p>
+                <p className="mono-label text-accent-red">Lookup in progress</p>
                 <h3 className="text-xl font-bold uppercase tracking-tight text-white">
                   {film.trim() || 'Film'} + {developer.trim() || 'Developer'}
                 </h3>
                 <p className="text-sm leading-relaxed text-ui-gray">
-                  {PROVIDER_LABELS[provider]} is building structured recipe candidates for {getProcessLabel(processMode)} processing.
+                  {lastSubmittedQuery ? 'Contacting ' + PROVIDER_LABELS[provider] : 'Checking chart and local cache'}
                 </p>
               </div>
               <motion.div
@@ -725,28 +580,33 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
       {!loading && !results && !searchError && !hasSearched ? (
         <EmptyState
           icon={Search}
-          title="Ask AI for a darkroom starting point"
-          subtitle="Use the same process, temperature, and chemistry rhythm as Manual mode, then let AI return recipe candidates you can run or save."
+          title="Find a darkroom starting point"
+          subtitle="Enter a film and developer to search offline. No key required."
           className="max-w-2xl"
         />
       ) : null}
 
-      {!loading && !results && searchError && !showMissingKeyWarning ? (
+      {!loading && !results && searchError ? (
         <div className="utilitarian-border bg-dark-panel p-5 md:p-6 space-y-5">
           <div className="flex items-start gap-3">
             <CircleAlert size={18} className="mt-0.5 shrink-0 text-accent-red" />
             <div className="space-y-2">
-              <p className="mono-label text-accent-red">Search unavailable</p>
+              <p className="mono-label text-accent-red">{lastSubmittedQuery ? 'Live search unavailable' : 'No local match'}</p>
               <h3 className="text-lg font-bold uppercase tracking-tight text-white">{searchError.title}</h3>
               <p className="text-sm leading-relaxed text-ui-gray">{searchError.message}</p>
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
+            {onManual && <button className="utilitarian-button" onClick={() => onManual(currentQuery)}>Use these details in Manual</button>}
+            {!canAsk && !isOffline && <button className="utilitarian-button" onClick={onOpenSettings}>
+              {hasEncryptedApiKeys && isVaultLocked ? 'Unlock in Settings' : 'Add a Gemini or Mistral API key in Settings'}
+            </button>}
+            {lastSubmittedQuery && !isOffline && <>
             <button
               type="button"
               onClick={handleRetry}
-              disabled={!lastSubmittedQuery || loading || isOffline}
+              disabled={!canAsk || loading}
               className="utilitarian-button bg-white text-black px-4 py-3 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               <RotateCcw size={14} />
@@ -761,6 +621,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               {alternateProviderHasKey ? <ArrowRightLeft size={14} /> : <Settings size={14} />}
               <span>{alternateProviderHasKey ? `Try ${PROVIDER_LABELS[alternateProvider]} Instead` : 'Open Settings'}</span>
             </button>
+            </>}
           </div>
         </div>
       ) : null}
@@ -776,10 +637,11 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               <p className="mono-label text-accent-red">Recipe candidates</p>
               <p className="text-sm text-ui-gray">
                 {resultSource === 'chart'
-                  ? `Built-in chart found ${results.options.length} starting point${results.options.length === 1 ? '' : 's'}.`
-                  : `${resultProvider ? PROVIDER_LABELS[resultProvider] : PROVIDER_LABELS[provider]} found ${results.options.length} option${results.options.length === 1 ? '' : 's'}.`}
+                  ? `Built-in chart found ${chartCount} starting point${chartCount === 1 ? '' : 's'}.`
+                  : resultSource === 'cache' ? 'Cached recipes'
+                  : `${PROVIDER_LABELS[resultProvider ?? provider]} found ${results.options.length} option${results.options.length === 1 ? '' : 's'}.`}
               </p>
-              {resultSource === 'cache' ? (
+              {results.options.length > chartCount && resultSource !== 'ai' ? (
                 <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-accent-red">
                   From cache — may be stale
                 </p>
@@ -796,6 +658,8 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
             ) : null}
           </div>
 
+          <p className="text-sm text-ui-gray">Verify times with current manufacturer data before processing.</p>
+          <button className="utilitarian-button" onClick={() => resetSearchUi(false)}>Clear results</button>
           {resultSource !== 'chart' && results.webSources && results.webSources.length > 0 ? (
             <div className="space-y-2 border border-dark-border bg-black/20 px-4 py-3">
               <p className="mono-label">Web sources checked</p>
@@ -829,8 +693,11 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0 space-y-2">
+                      <p className="mono-label">{index < chartCount
+                        ? option.notes.includes('Rough estimate') ? 'Chart estimate' : 'Chart reference'
+                        : resultSource === 'ai' ? 'Live result' : 'Cached result'}</p>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate text-xl font-bold uppercase tracking-tight text-white">
+                        <h3 className="[overflow-wrap:anywhere] text-xl font-bold uppercase tracking-tight text-white">
                           {option.film}
                         </h3>
                         <span className="border border-dark-border px-2 py-1 text-[10px] font-mono uppercase tracking-[0.18em] text-ui-gray">
@@ -857,7 +724,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
                     </div>
                     <div className="border border-dark-border bg-black/20 px-3 py-2">
                       <p className="mono-label">Source</p>
-                      <p className="mt-1 truncate text-white">{option.source || 'Unknown'}</p>
+                      <p className="mt-1 [overflow-wrap:anywhere] text-white">{option.source || 'Unknown'}</p>
                     </div>
                     <div className="border border-dark-border bg-black/20 px-3 py-2">
                       <p className="mono-label">Mode</p>
@@ -911,60 +778,6 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
         </motion.div>
       ) : null}
 
-      <AnimatePresence>
-        {showMissingKeyWarning ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 md:p-6"
-            onClick={() => setShowMissingKeyWarning(false)}
-          >
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-              className="bg-black/70 backdrop-blur-2xl border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_32px_64px_rgba(0,0,0,0.7)] rounded-2xl max-w-md w-full p-6 md:p-8 space-y-5"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="space-y-2">
-                <p className="text-white font-mono text-sm uppercase tracking-widest">
-                  {searchError?.title ?? 'Combination not in offline database'}
-                </p>
-                <p className="text-sm text-ui-gray leading-relaxed">
-                  {searchError?.message}
-                </p>
-                <p className="text-sm text-ui-gray leading-relaxed">
-                  {hasEncryptedApiKeys && isVaultLocked
-                    ? 'DarkTimer found securely remembered API keys. Open Settings to unlock them with your passphrase.'
-                    : 'Add a Gemini or Mistral API key in AI Settings, then retry this search.'}
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMissingKeyWarning(false);
-                    onOpenSettings();
-                  }}
-                  className="flex-1 utilitarian-button bg-white text-black hover:bg-accent-red hover:text-white hover:border-accent-red flex items-center justify-center space-x-2"
-                >
-                  <Settings size={16} />
-                  <span>{hasEncryptedApiKeys && isVaultLocked ? 'Unlock in Settings' : 'Open Settings'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowMissingKeyWarning(false)}
-                  className="flex-1 utilitarian-button"
-                >
-                  Not now
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
     </div>
   );
 };

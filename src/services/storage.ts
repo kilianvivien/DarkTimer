@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import {
   normalizeActiveTimerSession,
+  normalizeRun,
   normalizeRecipe,
   type ActiveTimerSession,
   type DevRecipe,
@@ -16,6 +17,7 @@ import {
   type AIProvider,
   type UserSettings,
 } from './userSettings';
+import { matchesDeveloper } from './chemTypes';
 import type { StoredChem, ChemType, ChemProcessMode } from './chemTypes';
 
 const DB_NAME = 'darktimer-db';
@@ -239,6 +241,7 @@ function normalizeSession(session: unknown): Session {
 
   return {
     id: typeof rawId === 'string' && rawId.trim() ? rawId : crypto.randomUUID(),
+    ...('run' in raw ? { run: normalizeRun(raw.run) } : {}),
     recipe: normalizeRecipe(rawRecipe),
     startTime,
     endTime,
@@ -463,7 +466,8 @@ export async function updateStoredSessionLog(
 ): Promise<Session> {
   await initStorage();
   const db = await getDb();
-  const existing = await db.get('sessions', id);
+  const tx = db.transaction('sessions', 'readwrite');
+  const existing = await tx.store.get(id);
 
   if (!existing) {
     throw new Error('Session not found.');
@@ -471,7 +475,8 @@ export async function updateStoredSessionLog(
 
   // Only the fields present in the patch change, so saving one never clears the other.
   const updated = normalizeSession({ ...existing, ...log });
-  await db.put('sessions', updated);
+  await tx.store.put(updated);
+  await tx.done;
   emit('sessions');
 
   return updated;
@@ -484,11 +489,64 @@ export async function clearStoredSessions(): Promise<void> {
   emit('sessions');
 }
 
+// Pre-upgrade timers lack an ID. Both tabs must derive the same identity.
+function activeId(value: ActiveTimerSession) {
+  return value.runId ?? 'legacy-' + (value.startedAt ?? value.updatedAt);
+}
+
+export async function commitRun(session: Session, track: boolean, skippedConfirmed = false): Promise<Session> {
+  const saved = normalizeSession(session);
+  await initStorage();
+  const db = await getDb();
+  const tx = db.transaction(['activeTimer', 'sessions', 'chems'], 'readwrite');
+  const history = tx.objectStore('sessions');
+  const active = tx.objectStore('activeTimer');
+  const chems = tx.objectStore('chems');
+  let counted = false;
+  let cleared = false;
+  try {
+    const existing = await history.get(saved.id);
+    if (existing) {
+      await tx.done;
+      return existing;
+    }
+    const run = saved.run;
+    if (track && saved.status === 'completed' && run?.batch) {
+      const skipped = run.outcomes.some(event => event.action === 'skipped' &&
+        run.timerPhases[event.index]?.name.toLowerCase() === 'developer');
+      const chem = await chems.get(run.batch.id);
+      if (!chem || !matchesDeveloper(chem, saved.recipe)) {
+        run.trackingWarning = 'Selected batch missing or changed. Roll count unchanged.';
+      } else if (skipped && !skippedConfirmed) {
+        run.trackingWarning = 'Developer skipped. Roll count unchanged.';
+      } else {
+        await chems.put({ ...chem, rollCount: chem.rollCount + 1 });
+        counted = true;
+      }
+    }
+    await history.add(saved);
+    const current = await active.get(ACTIVE_TIMER_SESSION_KEY);
+    if (current && activeId(current.value) === saved.id) {
+      await active.delete(ACTIVE_TIMER_SESSION_KEY);
+      cleared = true;
+    }
+    await tx.done;
+  } catch (error) {
+    try { tx.abort(); } catch { /* already aborted */ }
+    await tx.done.catch(() => {});
+    throw error;
+  }
+  emit('sessions');
+  if (counted) emit('chems');
+  if (cleared) emit('activeTimer');
+  return saved;
+}
+
 export async function getStoredActiveTimerSession(): Promise<ActiveTimerSession | null> {
   await initStorage();
   const db = await getDb();
   const record = await db.get('activeTimer', ACTIVE_TIMER_SESSION_KEY);
-  return record ? normalizeActiveTimerSession(record.value) : null;
+  return record ? normalizeActiveTimerSession({ ...record.value, runId: activeId(record.value) }) : null;
 }
 
 export async function saveStoredActiveTimerSession(
@@ -502,15 +560,29 @@ export async function saveStoredActiveTimerSession(
 
   await initStorage();
   const db = await getDb();
-  await db.put('activeTimer', { key: ACTIVE_TIMER_SESSION_KEY, value: normalized });
+  const tx = db.transaction(['activeTimer', 'sessions'], 'readwrite');
+  const active = tx.objectStore('activeTimer');
+  const current = await active.get(ACTIVE_TIMER_SESSION_KEY);
+  if (current && activeId(current.value) !== activeId(normalized)) {
+    throw new Error('Another timer owns recovery.');
+  }
+  if (await tx.objectStore('sessions').getKey(activeId(normalized))) {
+    throw new Error('This run has already ended.');
+  }
+  await active.put({ key: ACTIVE_TIMER_SESSION_KEY, value: normalized });
+  await tx.done;
   emit('activeTimer');
   return normalized;
 }
 
-export async function clearStoredActiveTimerSession(): Promise<void> {
+export async function clearStoredActiveTimerSession(runId?: string): Promise<void> {
   await initStorage();
   const db = await getDb();
-  await db.delete('activeTimer', ACTIVE_TIMER_SESSION_KEY);
+  const tx = db.transaction('activeTimer', 'readwrite');
+  const record = await tx.store.get(ACTIVE_TIMER_SESSION_KEY);
+  if (runId && record && activeId(record.value) !== runId) return;
+  await tx.store.delete(ACTIVE_TIMER_SESSION_KEY);
+  await tx.done;
   emit('activeTimer');
 }
 
@@ -523,11 +595,11 @@ function normalizeDevResponseCache(response: DevResponse): DevResponse {
   };
 }
 
-export async function getCachedAiRecipe(key: string): Promise<DevResponse | null> {
+export async function getCachedAiRecipe(key: string): Promise<(DevResponse & { cachedAt?: number }) | null> {
   await initStorage();
   const db = await getDb();
   const record = await db.get('aiRecipeCache', key);
-  return record ? normalizeDevResponseCache(record.response) : null;
+  return record ? { ...normalizeDevResponseCache(record.response), cachedAt: record.updatedAt } : null;
 }
 
 export async function saveCachedAiRecipe(key: string, response: DevResponse): Promise<void> {

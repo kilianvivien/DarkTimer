@@ -24,6 +24,8 @@ import { TemperatureInput } from './TemperatureInput';
 import { ThemedSelectField } from './ThemedSelectField';
 
 interface ManualTimerFormProps {
+  draft?: Partial<ManualFormState>;
+  onDraft?: (draft: ManualFormState) => void;
   editingPreset?: Preset | null;
   onCancelEdit?: () => void;
   onStart: (recipe: DevRecipe) => void;
@@ -48,7 +50,7 @@ const createColorPhases = (s: UserSettings): DevPhase[] => [
   { name: 'Wash', duration: s.defaultColorWash, agitationMode: 'stand' },
 ];
 
-interface ManualFormState {
+export interface ManualFormState {
   film: string;
   developer: string;
   dilution: string;
@@ -87,6 +89,7 @@ function buildInitialFormState(settings: UserSettings, preset?: Preset | null): 
 }
 
 export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
+  draft, onDraft,
   editingPreset = null,
   onCancelEdit,
   onStart,
@@ -94,13 +97,18 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
   onUpdatePreset,
   settings,
 }) => {
-  const [film, setFilm] = useState(() => buildInitialFormState(settings, editingPreset).film);
-  const [developer, setDeveloper] = useState(() => buildInitialFormState(settings, editingPreset).developer);
-  const [dilution, setDilution] = useState(() => buildInitialFormState(settings, editingPreset).dilution);
-  const [iso, setIso] = useState(() => buildInitialFormState(settings, editingPreset).iso);
-  const [processMode, setProcessMode] = useState<ProcessMode>(() => buildInitialFormState(settings, editingPreset).processMode);
-  const [tempC, setTempC] = useState(() => buildInitialFormState(settings, editingPreset).tempC);
-  const [phases, setPhases] = useState<DevPhase[]>(() => buildInitialFormState(settings, editingPreset).phases);
+  const [initial] = useState(() => {
+    const defaults = buildInitialFormState(settings, editingPreset);
+    if (!draft || editingPreset) return defaults;
+    return { ...defaults, ...draft, phases: draft.phases ?? (draft.processMode === 'color' ? createColorPhases(settings) : defaults.phases) };
+  });
+  const [film, setFilm] = useState(() => initial.film);
+  const [developer, setDeveloper] = useState(() => initial.developer);
+  const [dilution, setDilution] = useState(() => initial.dilution);
+  const [iso, setIso] = useState(() => initial.iso);
+  const [processMode, setProcessMode] = useState<ProcessMode>(() => initial.processMode);
+  const [tempC, setTempC] = useState(() => initial.tempC);
+  const [phases, setPhases] = useState<DevPhase[]>(() => initial.phases);
   const [isSavingPreset, setIsSavingPreset] = useState(false);
   const filmOptions = useMemo(
     () => filterCatalogByProcessMode(FILM_STOCK_OPTIONS, processMode),
@@ -113,6 +121,7 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
   const isEditing = Boolean(editingPreset);
 
   useEffect(() => {
+    if (!editingPreset && draft) return;
     const nextState = buildInitialFormState(settings, editingPreset);
     setFilm(nextState.film);
     setDeveloper(nextState.developer);
@@ -122,6 +131,10 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
     setTempC(nextState.tempC);
     setPhases(nextState.phases);
   }, [editingPreset, settings]);
+
+  useEffect(() => {
+    if (!editingPreset) onDraft?.({ film, developer, dilution, iso, processMode, tempC, phases });
+  }, [editingPreset, film, developer, dilution, iso, processMode, tempC, phases, onDraft]);
 
   const handleProcessModeChange = (nextMode: ProcessMode) => {
     setProcessMode(nextMode);

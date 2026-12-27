@@ -55,7 +55,7 @@ const recipe = {
 };
 
 function getCurrentTimerDisplay(): HTMLElement {
-  return screen.getByText((_content, element) => element?.getAttribute('aria-live') === 'polite');
+  return screen.getByRole('timer');
 }
 
 describe('Timer', () => {
@@ -242,6 +242,7 @@ describe('Timer', () => {
     expect(getCurrentTimerDisplay()).toHaveTextContent('0:01');
 
     fireEvent.click(screen.getByRole('button', { name: /reset current phase/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm reset/i }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
@@ -249,6 +250,7 @@ describe('Timer', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: /start/i })[0]);
     fireEvent.click(screen.getByRole('button', { name: /skip current phase/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm skip/i }));
     expect(screen.getByText('Phase 2/2')).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: /start/i })[0]);
@@ -261,7 +263,7 @@ describe('Timer', () => {
     expect(onSessionEnd).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'completed', phasesCompleted: 2 }),
     );
-    await expect(getStoredActiveTimerSession()).resolves.toBeNull();
+    expect(storageMocks.clearStoredActiveTimerSession).not.toHaveBeenCalled();
     expect(showNotificationMock).toHaveBeenCalledWith('Development complete', 'All phases finished.');
   });
 
@@ -298,6 +300,7 @@ describe('Timer', () => {
   });
 
   it('auto-starts the next phase when yolo run is enabled', async () => {
+    vi.setSystemTime(1000);
     render(
       <Timer
         recipeSnapshot={recipe}
@@ -549,8 +552,9 @@ describe('Timer', () => {
     );
 
     fireEvent.click(screen.getAllByRole('button', { name: /start/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /exit session/i }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /exit session/i }));
+      fireEvent.click(screen.getByRole('button', { name: /end run/i }));
     });
 
     expect(onSessionEnd).toHaveBeenCalledWith(
@@ -577,8 +581,9 @@ describe('Timer', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
+    fireEvent.click(screen.getByRole('button', { name: /exit session/i }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /exit session/i }));
+      fireEvent.click(screen.getByRole('button', { name: /end run/i }));
     });
 
     expect(onSessionEnd).toHaveBeenCalledWith(
@@ -586,7 +591,7 @@ describe('Timer', () => {
     );
   });
 
-  it('persists the active timer session and clears it when exiting', async () => {
+  it('retains recovery until the history transaction commits', async () => {
     render(
       <Timer
         recipeSnapshot={recipe}
@@ -609,11 +614,12 @@ describe('Timer', () => {
       isActive: true,
     });
 
+    fireEvent.click(screen.getByRole('button', { name: /exit session/i }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /exit session/i }));
+      fireEvent.click(screen.getByRole('button', { name: /end run/i }));
     });
 
-    await expect(getStoredActiveTimerSession()).resolves.toBeNull();
+    expect(storageMocks.clearStoredActiveTimerSession).not.toHaveBeenCalled();
   });
 
   it('rehydrates an in-progress timer session from stored state', async () => {
@@ -652,5 +658,54 @@ describe('Timer', () => {
     });
 
     expect(getCurrentTimerDisplay()).toHaveTextContent('0:01');
+  });
+
+  it('freezes compensation, saves paused time, and restores the same identity', async () => {
+    const props = { recipeSnapshot: recipe, onComplete: vi.fn(), onExitSession: vi.fn(),
+      onSessionEnd: vi.fn(), settings: { ...DEFAULT_SETTINGS, phaseCountdown: 0 as const } };
+    const plan = [{ ...phases[0], duration: 660 }];
+    const view = render(<Timer {...props} phases={plan} compensationAddedSeconds={60} />);
+    fireEvent.click(screen.getAllByRole('button', { name: /start/i })[0]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+    view.rerender(<Timer {...props} phases={phases} />);
+    expect(getCurrentTimerDisplay()).toHaveTextContent('10:30');
+    fireEvent.click(screen.getByRole('button', { name: /exit session/i }));
+    await act(async () => { fireEvent.click(screen.getByText('Save and leave')); });
+    const saved = await getStoredActiveTimerSession();
+    expect(saved).toMatchObject({ runId: expect.any(String), isActive: false, timeLeft: 630, compensationAddedSeconds: 60 });
+    view.unmount();
+    await vi.advanceTimersByTimeAsync(50000);
+    render(<Timer {...props} phases={plan} initialSession={saved} />);
+    expect(getCurrentTimerDisplay()).toHaveTextContent('10:30');
+    fireEvent.click(screen.getAllByRole('button', { name: /start/i })[0]);
+    await act(async () => { vi.setSystemTime(Date.now() + 629000); await vi.advanceTimersByTimeAsync(1000); });
+    expect(props.onSessionEnd).toHaveBeenCalledWith(expect.objectContaining({ id: saved!.runId, status: 'completed' }));
+    expect(props.onComplete).toHaveBeenCalledOnce();
+  });
+
+  it('requires acknowledgement across a missed boundary even with automatic advance', async () => {
+    render(<Timer recipeSnapshot={recipe} phases={phases} onComplete={vi.fn()} onExitSession={vi.fn()}
+      onSessionEnd={vi.fn()} settings={{ ...DEFAULT_SETTINGS, phaseCountdown: 0, yoloRun: true }} />);
+    fireEvent.click(screen.getAllByRole('button', { name: /start/i })[0]);
+    vi.setSystemTime(Date.now() + 10000);
+    fireEvent(document, new Event('visibilitychange'));
+    expect(screen.getByText(/over by 0:08/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/acknowledge and advance to fixer/i));
+    expect(screen.getByText('Phase 2/2')).toBeInTheDocument();
+  });
+
+  it('warns on a snapshot error and retries the same failed completion', async () => {
+    const end = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(undefined);
+    const complete = vi.fn();
+    storageMocks.saveStoredActiveTimerSession.mockRejectedValueOnce(new Error('quota'));
+    render(<Timer recipeSnapshot={recipe} phases={phases.slice(0, 1)} onComplete={complete} onExitSession={vi.fn()}
+      onSessionEnd={end} settings={{ ...DEFAULT_SETTINGS, phaseCountdown: 0 }} />);
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /start/i })[0]); });
+    expect(screen.getByText(/recovery unavailable/i)).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    expect(complete).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByText('Retry')); });
+    expect(end.mock.calls[0]).toEqual(end.mock.calls[1]);
+    expect(complete).toHaveBeenCalledOnce();
   });
 });

@@ -4,21 +4,27 @@ import { DevRecipe, formatTemperature, getProcessLabel, type ActiveTimerSession,
 import { Timer, type TimerSessionResult } from './Timer';
 import type { UserSettings } from '../services/userSettings';
 import { useStoredChems } from '../hooks/useStoredData';
-import { applyDeveloperCompensation } from '../lib/utils';
+import { batchLabel, matchesDeveloper } from '../services/chemTypes';
+import { SessionLogEditor, type SessionLog } from './HistoryView';
+import { applyDeveloperCompensation, formatTime } from '../lib/utils';
 import { DeveloperCompensationInput, type CompensationMode } from './DeveloperCompensationInput';
 
 interface SessionViewProps {
   recipe: DevRecipe | null;
   initialSession?: ActiveTimerSession | null;
   onExit: () => void;
-  onSaveSession: (session: Session) => Promise<void>;
+  repeat?: Session['run'];
+  onUpdateLog?: (id: string, log: SessionLog) => Promise<void>;
+  onSaveSession: (session: Session) => Promise<Session | void>;
   onToggleTheme?: () => void;
   settings: UserSettings;
 }
 
 export const SessionView: React.FC<SessionViewProps> = ({
   recipe,
-  initialSession = null,
+  initialSession: resume = null,
+  repeat,
+  onUpdateLog,
   onExit,
   onSaveSession,
   onToggleTheme,
@@ -27,27 +33,21 @@ export const SessionView: React.FC<SessionViewProps> = ({
   const [sessionKey, setSessionKey] = React.useState(0);
   const [isComplete, setIsComplete] = React.useState(false);
 
+  const [locked, setLocked] = React.useState(!!resume);
+  const initialSession = sessionKey === 0 && locked ? resume : null;
+  const [selected, setSelected] = React.useState<string>();
+  const [saved, setSaved] = React.useState<Session>();
+  const exitRef = React.useRef<{ exit: () => void }>(null);
   const [compMode, setCompMode] = React.useState<CompensationMode>('off');
   const [customPercent, setCustomPercent] = React.useState(0);
   const [perRollPercent, setPerRollPercent] = React.useState(2);
 
-  const { data: chems } = useStoredChems();
+  const { data: chems, isLoading } = useStoredChems();
 
-  React.useEffect(() => {
-    setSessionKey(0);
-    setIsComplete(false);
-    setCompMode('off');
-    setCustomPercent(0);
-    setPerRollPercent(2);
-  }, [initialSession, recipe]);
-
-  if (!recipe) {
-    return null;
-  }
-
-  const matchedChem = chems.find(
-    (c) => c.type === 'developer' && c.name.toLowerCase() === recipe.developer.toLowerCase(),
-  ) ?? null;
+  const matches = recipe ? chems.filter(chem => matchesDeveloper(chem, recipe)) : [];
+  const choice = selected ?? (matches.length === 1 ? matches[0].id : undefined);
+  const matchedChem = matches.find(chem => chem.id === choice) ?? null;
+  const needsSelection = !locked && ((matches.length > 1 && choice == null) || (!!choice && !matchedChem));
 
   const totalPercent =
     compMode === 'custom'
@@ -56,27 +56,24 @@ export const SessionView: React.FC<SessionViewProps> = ({
         ? perRollPercent * (matchedChem?.rollCount ?? 0)
         : 0;
 
-  const developerPhase = recipe.phases.find((p) => p.name.toLowerCase() === 'developer');
+  const developerPhase = recipe?.phases.find((p) => p.name.toLowerCase() === 'developer');
   const addedSeconds = developerPhase
     ? Math.round(developerPhase.duration * totalPercent / 100)
     : 0;
 
+  const schedule = initialSession ?? repeat ?? (sessionKey > 0 ? saved?.run : undefined);
   const compensatedPhases = React.useMemo(
-    () => initialSession?.timerPhases ?? applyDeveloperCompensation(recipe.phases, totalPercent),
-    [initialSession?.timerPhases, recipe.phases, totalPercent],
+    () => schedule?.timerPhases ?? applyDeveloperCompensation(recipe?.phases ?? [], totalPercent),
+    [schedule, recipe, totalPercent],
   );
-  const effectiveCompensationAddedSeconds = initialSession?.compensationAddedSeconds ?? addedSeconds;
-  const showCompensationControls = !isComplete && developerPhase && !initialSession;
+  if (!recipe) return null;
+  const effectiveCompensationAddedSeconds = schedule?.compensationAddedSeconds ?? addedSeconds;
+  const showCompensationControls = !locked && !isComplete && developerPhase && !schedule;
 
   const handleSessionEnd = async (result: TimerSessionResult) => {
-    await onSaveSession({
-      id: crypto.randomUUID(),
-      recipe,
-      startTime: result.startTime,
-      endTime: result.endTime,
-      status: result.status,
-      phasesCompleted: result.phasesCompleted,
-    });
+    const session = { ...result, recipe };
+    const committed = await onSaveSession(session);
+    setSaved(committed || session);
   };
 
   return (
@@ -89,14 +86,14 @@ export const SessionView: React.FC<SessionViewProps> = ({
           widths move the same content into a narrow supporting rail. */}
       <div className="space-y-3 md:grid md:grid-cols-[auto_minmax(0,1fr)] md:items-stretch md:gap-3 md:space-y-0 xl:block xl:space-y-3">
         <button
-          onClick={onExit}
+          onClick={() => exitRef.current ? exitRef.current.exit() : onExit()}
           className="flex items-center space-x-2 mono-label hover:text-white transition-colors md:min-w-40 md:justify-center md:border md:border-dark-border md:bg-dark-panel md:px-5 xl:min-w-0 xl:justify-start xl:border-0 xl:bg-transparent xl:px-0"
         >
           <ChevronLeft size={12} />
           <span>Exit Session</span>
         </button>
 
-        <div className="bg-dark-panel p-4 md:px-5 utilitarian-border space-y-4">
+        <div hidden={locked && !isComplete} className="bg-dark-panel p-4 md:px-5 utilitarian-border space-y-4">
           {/* Always-visible compact row */}
           <div className="flex justify-between items-center gap-4">
             <div className="min-w-0">
@@ -116,14 +113,31 @@ export const SessionView: React.FC<SessionViewProps> = ({
             </div>
           </div>
 
-          {/* Source + notes hidden in landscape to save vertical space */}
+          {recipe.notes && <p className="text-sm text-ui-gray [overflow-wrap:anywhere]">{recipe.notes}</p>}
           {recipe.source && (
-            <div className="pt-3 border-t border-dark-border landscape:hidden">
+            <div className="pt-3 border-t border-dark-border [overflow-wrap:anywhere]">
               <p className="mono-label mb-1">Source</p>
               <p className="text-xs text-ui-gray font-mono">{recipe.source}</p>
             </div>
           )}
 
+          {!locked && !isComplete && <>
+            {(matches.length > 0 || needsSelection) && <label className="block space-y-2">
+              <span className="mono-label">Developer batch</span>
+              <select aria-label="Developer batch" className="utilitarian-input w-full" value={choice ?? '?'}
+                onChange={event => setSelected(event.target.value)}>
+                <option disabled value="?">Select a batch or continue untracked</option>
+                {matches.map(chem => <option key={chem.id} value={chem.id}>{batchLabel(chem)}</option>)}
+                <option value="">Continue untracked</option>
+              </select>
+              <p className="text-xs text-ui-gray">{matchedChem ? batchLabel(matchedChem) : needsSelection ? 'Choose a batch or continue untracked before starting.' : 'Untracked'}</p>
+              {!settings.autoTrackChemRolls && <p className="text-xs">Automatic counting off</p>}
+            </label>}
+            {developerPhase && <p className="text-sm font-mono">
+              Developer · {formatTime(developerPhase.duration)} + {formatTime(effectiveCompensationAddedSeconds)} = {formatTime(developerPhase.duration + effectiveCompensationAddedSeconds)}
+              {schedule && ' · compensation included'}
+            </p>}
+          </>}
           {/* Compensation panel — only show before session starts */}
           {showCompensationControls && (
             <div className="pt-3 border-t border-dark-border">
@@ -152,13 +166,21 @@ export const SessionView: React.FC<SessionViewProps> = ({
               {recipe.film} is done
             </h3>
             <p className="text-sm text-ui-gray leading-relaxed">
-              Stay here to review the recipe, run the same session again, or exit back to the main timer views.
+              Saved in History. Rate your negatives now or come back later.
             </p>
           </div>
+          {saved?.run?.trackingWarning && <p role="alert">{saved.run.trackingWarning}</p>}
+          {saved && onUpdateLog && <SessionLogEditor session={saved} onUpdateLog={async (id, log) => {
+            await onUpdateLog(id, log);
+            setSaved(current => current && { ...current, ...log });
+          }} />}
           <div className="flex flex-col sm:flex-row gap-3">
             <button
               type="button"
               onClick={() => {
+                setLocked(false);
+                setSelected(undefined);
+                setCompMode('off');
                 setSessionKey((current) => current + 1);
                 setIsComplete(false);
               }}
@@ -179,6 +201,13 @@ export const SessionView: React.FC<SessionViewProps> = ({
         <div className="w-full">
           <Timer
             key={sessionKey}
+            exitRef={exitRef}
+            onLock={value => {
+              if (!value && initialSession) setSessionKey(key => key + 1);
+              setLocked(value);
+            }}
+            needsSelection={needsSelection || isLoading}
+            batch={matchedChem ? { id: matchedChem.id, label: batchLabel(matchedChem) } : undefined}
             recipeSnapshot={recipe}
             phases={compensatedPhases}
             compensationAddedSeconds={effectiveCompensationAddedSeconds}

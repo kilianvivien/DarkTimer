@@ -66,6 +66,7 @@ export async function getGeminiDevTimes(
   tempC: number,
   dilution: string,
   processMode: ProcessMode,
+  singleAttempt = false,
 ): Promise<DevResponse> {
   for (let modelIndex = 0; modelIndex < GEMINI_MODELS.length; modelIndex += 1) {
     const { model, thinkingLevel, webSearch } = GEMINI_MODELS[modelIndex];
@@ -147,6 +148,7 @@ export async function getGeminiDevTimes(
       } catch (error) {
         const normalizedError = toAIRecipeError(error, 'gemini', 'invalid_response');
 
+        if (singleAttempt) throw normalizedError;
         if (useWebSearch && (normalizedError.code === 'bad_request' || normalizedError.code === 'rate_limit')) {
           searchHitQuota = normalizedError.code === 'rate_limit';
           useWebSearch = false;

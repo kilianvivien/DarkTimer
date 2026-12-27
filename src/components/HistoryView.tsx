@@ -19,7 +19,7 @@ export interface SessionLog {
 interface HistoryViewProps {
   sessions: Session[];
   onUpdateLog?: (id: string, log: SessionLog) => Promise<void>;
-  onRunAgain?: (recipe: DevRecipe) => void;
+  onRunAgain?: (recipe: DevRecipe, schedule?: Session['run']) => void;
   onSavePreset?: (recipe: DevRecipe) => Promise<void>;
 }
 
@@ -63,18 +63,21 @@ interface SessionLogEditorProps {
   onUpdateLog: (id: string, log: SessionLog) => Promise<void>;
 }
 
-const SessionLogEditor: React.FC<SessionLogEditorProps> = ({ session, onUpdateLog }) => {
+export const SessionLogEditor: React.FC<SessionLogEditorProps> = ({ session, onUpdateLog }) => {
   const [notes, setNotes] = React.useState(session.logNotes ?? '');
   const [error, setError] = React.useState('');
+  const [retry, setRetry] = React.useState<SessionLog>();
   const notesId = React.useId();
 
   const save = async (log: SessionLog) => {
+    setRetry(undefined);
     setError('');
 
     try {
       await onUpdateLog(session.id, log);
     } catch (saveError) {
       console.error('Failed to save roll notes:', saveError);
+      setRetry(log);
       setError('Roll notes could not be saved.');
     }
   };
@@ -118,6 +121,8 @@ const SessionLogEditor: React.FC<SessionLogEditorProps> = ({ session, onUpdateLo
           className="utilitarian-input w-full resize-y"
         />
       </div>
+      {notes.trim() !== (session.logNotes ?? '').trim() && <p className="text-xs">Unsaved edits</p>}
+      {retry && <button className="utilitarian-button" onClick={() => void save(retry)}>Retry</button>}
       {error ? <p className="text-xs font-mono text-accent-red" role="alert">{error}</p> : null}
     </div>
   );
@@ -129,6 +134,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onRunAgain,
   onSavePreset,
 }) => {
+  const [film, setFilm] = React.useState('');
+  const [developer, setDeveloper] = React.useState('');
+  const [limit, setLimit] = React.useState(24);
+  const filtered = sessions.filter(({ recipe }) =>
+    recipe.film.toLowerCase().includes(film.trim().toLowerCase()) &&
+    recipe.developer.toLowerCase().includes(developer.trim().toLowerCase()));
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
 
   if (sessions.length === 0) {
@@ -147,8 +158,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       aria-label="Session history"
       className="grid w-full max-w-3xl grid-cols-1 gap-4 md:max-w-5xl md:grid-cols-2 md:items-start"
     >
+      <div className="grid gap-3 md:col-span-2 sm:grid-cols-2">
+        <input className="utilitarian-input min-w-0" type="search" aria-label="Filter by film" placeholder="Filter by film"
+          value={film} onChange={event => { setFilm(event.target.value); setLimit(24); }} />
+        <input className="utilitarian-input min-w-0" type="search" aria-label="Filter by developer" placeholder="Filter by developer"
+          value={developer} onChange={event => { setDeveloper(event.target.value); setLimit(24); }} />
+      </div>
+      {!filtered.length && <p role="status">No matching sessions</p>}
       <AnimatePresence initial={false}>
-        {sessions.map((session) => {
+        {filtered.slice(0, limit).map((session) => {
           const expanded = expandedId === session.id;
           const status = STATUS_META[session.status];
           const durationSeconds = Math.max(0, Math.round((session.endTime - session.startTime) / 1000));
@@ -161,7 +179,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
-              className="utilitarian-border bg-dark-panel overflow-hidden"
+              className="utilitarian-border bg-dark-panel overflow-hidden [overflow-wrap:anywhere]"
             >
               <button
                 type="button"
@@ -172,7 +190,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 <div className="min-w-0 space-y-3">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="truncate text-lg font-bold uppercase tracking-tight text-white">
+                      <h3 className="text-lg font-bold uppercase tracking-tight text-white">
                         {session.recipe.film}
                       </h3>
                       <span className={cn('inline-flex items-center gap-1 border px-2 py-1 text-[10px] font-mono uppercase tracking-[0.18em]', status.className)}>
@@ -225,7 +243,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                           <p>{DATE_FORMATTER.format(session.endTime)}</p>
                         </div>
                         <div className="space-y-1">
-                          <p className="mono-label">Duration</p>
+                          <p className="mono-label">Elapsed including pauses</p>
                           <p>{formatTime(durationSeconds)}</p>
                         </div>
                         <div className="space-y-1">
@@ -236,6 +254,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                       <div className="space-y-3">
                         <p className="mono-label">Phases</p>
+                        {session.run ? <div className="text-sm space-y-1">
+                          <p>Base → Scheduled · +{formatTime(session.run.compensationAddedSeconds)} reuse</p>
+                          <p>{session.run.batch?.label ?? 'No batch recorded'}</p>
+                          {session.run.trackingWarning && <p>{session.run.trackingWarning}</p>}
+                        </div> : <p className="text-sm">Base recipe only · actual schedule and batch unknown</p>}
                         <div className="space-y-2">
                           {session.recipe.phases.map((phase, index) => (
                             <div
@@ -246,12 +269,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                                 <p className="text-xs font-mono uppercase tracking-widest text-white">
                                   {phase.name}
                                 </p>
+                                {session.run?.outcomes.filter(event => event.index === index).map((event, i) =>
+                                  <p key={i} className="text-xs text-ui-gray">{event.action} at {formatTime(event.elapsed)}</p>)}
                                 {phase.agitation ? (
                                   <p className="text-xs leading-relaxed text-ui-gray">{phase.agitation}</p>
                                 ) : null}
                               </div>
                               <span className="shrink-0 text-xs font-mono uppercase tracking-widest text-ui-gray">
                                 {formatTime(phase.duration)}
+                                {session.run?.timerPhases[index] && ' → ' + formatTime(session.run.timerPhases[index].duration)}
                               </span>
                             </div>
                           ))}
@@ -277,14 +303,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       ) : null}
 
                       {onRunAgain || onSavePreset ? (
-                        <div className="flex flex-col gap-2 sm:flex-row">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                          {onRunAgain && session.run && <button type="button" className="utilitarian-button px-4 py-3"
+                            onClick={() => onRunAgain(session.recipe, session.run)}>Repeat these times</button>}
                           {onRunAgain ? (
                             <button
                               type="button"
                               onClick={() => onRunAgain(session.recipe)}
                               className="utilitarian-button px-4 py-3 text-xs font-mono uppercase tracking-widest"
                             >
-                              Run Again
+                              {session.run ? 'Recalculate from recipe' : 'Run Again · base recipe'}
                             </button>
                           ) : null}
                           {onSavePreset ? (
@@ -306,6 +334,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           );
         })}
       </AnimatePresence>
+      {filtered.length > limit && <button className="utilitarian-button md:col-span-2" onClick={() => setLimit(limit + 24)}>Show more sessions</button>}
     </section>
   );
 };

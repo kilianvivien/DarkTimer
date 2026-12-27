@@ -7,7 +7,7 @@
 **A darkroom timer for developing film at home.**
 
 Build or look up a recipe, then run a guided multi-phase timer with agitation cues.
-Installable, offline, and private: everything stays on your device.
+Install the PWA for offline use. Live recipe requests are optional.
 
 [**Open DarkTimer →**](https://darktimer.vercel.app)
 
@@ -29,7 +29,7 @@ Installable, offline, and private: everything stays on your device.
 | **Timer** | Multi-phase countdowns with agitation and phase-end cues by sound, screen flash, vibration, and notification. Keeps the screen awake, runs fullscreen, and resumes an interrupted session. |
 | **Safelight theme** | Switches the whole interface to deep red on black, from the header or the timer controls. |
 | **Recipes** | Build one by hand, search the built-in development chart, or ask Gemini or Mistral with your own API key. |
-| **Library** | Save presets, and review every past session with the exact recipe that was run. |
+| **Library** | Save presets and filter History by film and developer. New runs show the base recipe, scheduled times, batch and phase events. Older records show only the base recipe. |
 | **Roll notes** | Rate the negatives from each session (thin, good, dense), add notes, and re-run or save the recipe. |
 | **Chemistry** | Track developer and fixer batches by mix date, expiry, capacity, and roll count, with optional reuse compensation. |
 | **Backup** | Export presets, history, chemistry, and settings to a JSON file and restore them on another device. |
@@ -42,16 +42,20 @@ DarkTimer runs any sequence of phases, such as Developer, Stop Bath, Fixer, Blix
 - **Cues you can tell apart in the dark:** a 440 Hz beep and a short double pulse for agitation, an 880 Hz beep and one long pulse for phase end
 - **Pre-start countdown** of 0, 5, or 10 seconds before each phase
 - **Yolo Run** to move through every phase automatically
-- **Controls** for start and pause, reset phase, skip phase (or swipe left), and mute
+- **Controls** for immediate pause, mute, and confirmed reset or skip (also available by swiping left)
 - **Developer compensation** from a custom percentage or a matching chemistry record
 
-Beeps are scheduled ahead on the audio clock, so they stay on time even when the browser slows its timers down. Wake lock, vibration, fullscreen, and notifications depend on the browser; DarkTimer carries on without whichever is missing.
+Use **Test cues** before starting. Beeps are scheduled on the browser audio clock. Screen lock, switching apps and power saving can interrupt timers or silence cues. Wake lock, vibration, fullscreen and notifications depend on the browser.
+
+Start locks the schedule. Cancelling the first countdown returns to setup. Both exits offer **Continue**, **Save and leave** to pause for later, or **End run** to log an interruption. If a phase boundary passes while hidden or the timer is at least five seconds late, check the overrun and acknowledge the next step. The app cannot detect a chemical change.
+
+Choose a matching developer batch or continue untracked. Automatic counting is optional and applies once on completion. Skipping Developer requires confirmation to count it. Rate negatives and add notes now or later in History. **Repeat these times** keeps compensation included, while **Recalculate from recipe** starts with base durations. Neither repeats pauses or skips.
 
 ## Recipes
 
 **Manual builder.** Create black and white or colour (negative and slide) recipes with film, developer, dilution, ISO, temperature, phase durations, and agitation. Start one straight away or save it as a preset.
 
-**Lookup.** The assistant checks the built-in development chart and your local cache first, and only then makes a live AI request. Gemini and Mistral are optional and use an API key you supply in Settings.
+**Lookup.** In **Find**, **Find times** checks the bundled chart and both providers’ matching cached results without a key or a network request. On a miss, carry the details into Manual. With an unlocked key and a connection, **Ask Gemini** or **Ask Mistral** sends film, developer, dilution, ISO, process, temperature and relevant chart references to that provider. Live retries, including a labelled pull to retry, repeat that request. Verify estimates and cached results before use.
 
 > [!WARNING]
 > Chart and AI times are starting points, not authoritative processing instructions. Check anything that matters against the current datasheets from the film and chemistry manufacturers.
@@ -61,7 +65,7 @@ Beeps are scheduled ahead on the audio clock, so they stay on time even when the
 DarkTimer has no account and no backend. Recipes, settings, chemistry, history, and cached lookups live in IndexedDB on your device.
 
 - **API keys** go straight from your browser to the provider you chose. Keep them for the current session only, or save them in a local vault encrypted with a passphrase.
-- **Backups** never contain API keys.
+- **Backups** exclude keys, lookup cache and active timers. Version 2 preserves run details and the importer still accepts version 1. Finish your run and export a copy before upgrading.
 - **Offline**, everything works except a new live AI lookup. The built-in chart and previously cached results remain available.
 
 > [!NOTE]
@@ -81,7 +85,7 @@ DarkTimer runs in any modern browser, and installing it gives the most app-like 
 Requires a current Node.js LTS release (22.12+ or 24). No API key is needed for manual recipes or the built-in chart.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 

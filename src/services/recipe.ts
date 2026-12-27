@@ -24,7 +24,27 @@ export interface DevRecipe {
   source?: string;
 }
 
+export interface BatchSnapshot {
+  id: string;
+  label: string;
+}
+
+export interface PhaseOutcome {
+  index: number;
+  elapsed: number;
+  action: 'finished' | 'skipped' | 'reset' | 'ended' | AgitationMode;
+}
+
+export interface RunDetails {
+  timerPhases: DevPhase[];
+  compensationAddedSeconds: number;
+  batch?: BatchSnapshot;
+  outcomes: PhaseOutcome[];
+  trackingWarning?: string;
+}
+
 export interface Session {
+  run?: RunDetails;
   id: string;
   recipe: DevRecipe;
   startTime: number;
@@ -36,6 +56,12 @@ export interface Session {
 }
 
 export interface ActiveTimerSession {
+  runId?: string;
+  batch?: BatchSnapshot;
+  outcomes?: PhaseOutcome[];
+  overrunSince?: number;
+  pausedCountdown?: number;
+  pendingEnd?: { status: SessionStatus; endTime: number };
   recipe: DevRecipe;
   timerPhases: DevPhase[];
   compensationAddedSeconds: number;
@@ -226,6 +252,37 @@ export function normalizeRecipe(
   };
 }
 
+function normalizeEvents(raw: Record<string, unknown>, count: number) {
+  const batch = raw.batch;
+  const outcomes: PhaseOutcome[] = [];
+  if (Array.isArray(raw.outcomes)) {
+    for (const event of raw.outcomes) {
+      if (!isRecord(event)) continue;
+      const { action, index, elapsed } = event;
+      if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= count ||
+          typeof elapsed !== 'number' || !Number.isFinite(elapsed) || elapsed < 0) continue;
+      if (action === 'finished' || action === 'skipped' || action === 'reset' || action === 'ended' || isAgitationMode(action)) {
+        outcomes.push({ action, index, elapsed: Math.round(elapsed) });
+      }
+    }
+  }
+  return {
+    ...(isRecord(batch) && typeof batch.id === 'string' && typeof batch.label === 'string'
+      ? { batch: { id: batch.id, label: batch.label } } : {}),
+    outcomes,
+  };
+}
+
+export function normalizeRun(raw: unknown): RunDetails | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw.timerPhases) || !raw.timerPhases.length) return;
+  return {
+    timerPhases: raw.timerPhases.map(normalizePhase),
+    compensationAddedSeconds: Math.max(0, Math.round(parseNumber(raw.compensationAddedSeconds) ?? 0)),
+    ...normalizeEvents(raw, raw.timerPhases.length),
+    ...(typeof raw.trackingWarning === 'string' ? { trackingWarning: raw.trackingWarning } : {}),
+  };
+}
+
 export function normalizeActiveTimerSession(session: unknown): ActiveTimerSession | null {
   if (!isRecord(session)) {
     return null;
@@ -256,6 +313,13 @@ export function normalizeActiveTimerSession(session: unknown): ActiveTimerSessio
   const fallbackTimeLeft = timerPhases[currentPhaseIndex]?.duration ?? 0;
 
   return {
+    ...(typeof session.runId === 'string' && session.runId ? { runId: session.runId } : {}),
+    ...normalizeEvents(session, timerPhases.length),
+    overrunSince: readNumber(session.overrunSince) ?? undefined,
+    pausedCountdown: readNumber(session.pausedCountdown) ?? undefined,
+    pendingEnd: isRecord(session.pendingEnd) && typeof session.pendingEnd.endTime === 'number' &&
+      (session.pendingEnd.status === 'completed' || session.pendingEnd.status === 'partial' || session.pendingEnd.status === 'aborted')
+      ? { status: session.pendingEnd.status, endTime: session.pendingEnd.endTime } : undefined,
     recipe: normalizeRecipe(session.recipe),
     timerPhases,
     compensationAddedSeconds: Math.max(0, Math.round(readNumber(session.compensationAddedSeconds) ?? 0)),

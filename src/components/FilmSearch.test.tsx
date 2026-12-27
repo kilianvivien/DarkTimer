@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as storage from '../services/storage';
 import { FilmSearch } from './FilmSearch';
 import { DEFAULT_SETTINGS } from '../services/userSettings';
 import { AIRecipeError } from '../services/aiErrors';
@@ -53,13 +54,15 @@ function renderFilmSearch(overrides: Partial<ComponentProps<typeof FilmSearch>> 
   };
 }
 
-async function fillCoreFields(user: ReturnType<typeof userEvent.setup>, film: string, developer: string) {
-  await user.type(screen.getByRole('combobox', { name: /film stock/i }), film);
-  await user.type(screen.getByRole('combobox', { name: /^developer$/i }), developer);
+function fillCoreFields(film: string, developer: string) {
+  fireEvent.change(screen.getByRole('combobox', { name: /film stock/i }), { target: { value: film } });
+  fireEvent.change(screen.getByRole('combobox', { name: /^developer$/i }), { target: { value: developer } });
 }
 
 describe('FilmSearch', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    // App waits for storage readiness before mounting Find.
+    await storage.initStorage();
     getDevTimesMock.mockReset();
     setOnlineStatus(true);
   });
@@ -72,8 +75,8 @@ describe('FilmSearch', () => {
     });
 
     // A combination the built-in chart does not cover.
-    await fillCoreFields(user, 'JCH StreetPan 400', 'Diafine');
-    await user.click(screen.getByRole('button', { name: /ask ai/i }));
+    fillCoreFields('JCH StreetPan 400', 'Diafine');
+    await user.click(screen.getByRole('button', { name: /find times/i }));
 
     expect(await screen.findByText('Combination not in offline database')).toBeInTheDocument();
     expect(screen.getByText(/JCH StreetPan 400 \+ Diafine is not included/i)).toBeInTheDocument();
@@ -88,8 +91,8 @@ describe('FilmSearch', () => {
       apiKeys: { gemini: '', mistral: '' },
     });
 
-    await fillCoreFields(user, 'Tri-X 400', 'D-76');
-    await user.click(screen.getByRole('button', { name: /ask ai/i }));
+    fillCoreFields('Tri-X 400', 'D-76');
+    await user.click(screen.getByRole('button', { name: /find times/i }));
 
     expect(await screen.findByText(/built-in chart found/i)).toBeInTheDocument();
     expect(screen.queryByText('Gemini or Mistral API key required')).not.toBeInTheDocument();
@@ -99,7 +102,7 @@ describe('FilmSearch', () => {
   it('disables submission until a film and developer are present', () => {
     renderFilmSearch();
 
-    expect(screen.getByRole('button', { name: /ask ai/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /find times/i })).toBeDisabled();
   });
 
   it('reflects offline state and offers offline search instead', () => {
@@ -109,7 +112,7 @@ describe('FilmSearch', () => {
 
     expect(screen.getByText(/you're offline/i)).toBeInTheDocument();
     // Still disabled while the form is empty, but relabeled for offline search.
-    expect(screen.getByRole('button', { name: /search offline/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /find times/i })).toBeDisabled();
   });
 
   it('serves built-in chart results while offline without calling AI', async () => {
@@ -118,8 +121,8 @@ describe('FilmSearch', () => {
 
     renderFilmSearch();
 
-    await fillCoreFields(user, 'HP5 Plus', 'ID-11');
-    await user.click(screen.getByRole('button', { name: /search offline/i }));
+    fillCoreFields('HP5 Plus', 'ID-11');
+    await user.click(screen.getByRole('button', { name: /find times/i }));
 
     expect(await screen.findByText(/built-in chart found/i)).toBeInTheDocument();
     expect(getDevTimesMock).not.toHaveBeenCalled();
@@ -131,12 +134,34 @@ describe('FilmSearch', () => {
 
     renderFilmSearch();
 
-    await fillCoreFields(user, 'JCH StreetPan 400', 'Diafine');
-    await user.click(screen.getByRole('button', { name: /search offline/i }));
+    fillCoreFields('JCH StreetPan 400', 'Diafine');
+    await user.click(screen.getByRole('button', { name: /find times/i }));
 
     expect(await screen.findByText('Combination not in offline database')).toBeInTheDocument();
     expect(screen.getByText(/JCH StreetPan 400 \+ Diafine is not included/i)).toBeInTheDocument();
     expect(screen.getByText(/reconnect to search for it with AI/i)).toBeInTheDocument();
+    expect(getDevTimesMock).not.toHaveBeenCalled();
+  });
+
+  it('finds cached data from the other provider with a locked vault', async () => {
+    const user = userEvent.setup();
+    const query = { provider: 'mistral', film: 'unlisted', developer: 'soup', dilution: '', iso: 400, tempC: 20, processMode: 'bw' };
+    await storage.saveCachedAiRecipe(JSON.stringify(query), { options: [createRecipe()], confidence: 'low' });
+    renderFilmSearch({ apiKeys: { gemini: '', mistral: '' }, hasEncryptedApiKeys: true, isVaultLocked: true });
+    fillCoreFields('Unlisted', 'Soup');
+    await user.click(screen.getByText('Find times'));
+    expect(await screen.findByText(/cached mistral/i)).toBeInTheDocument();
+    expect(getDevTimesMock).not.toHaveBeenCalled();
+  });
+
+  it('searches locally with a key online and passes misses to Manual', async () => {
+    const user = userEvent.setup();
+    const onManual = vi.fn();
+    renderFilmSearch({ onManual });
+    fillCoreFields('Unlisted', 'Soup');
+    await user.click(screen.getByText('Find times'));
+    await user.click(await screen.findByText('Use these details in Manual'));
+    expect(onManual).toHaveBeenCalledWith(expect.objectContaining({ film: 'Unlisted', developer: 'Soup', iso: 400, tempC: 20 }));
     expect(getDevTimesMock).not.toHaveBeenCalled();
   });
 
@@ -148,7 +173,7 @@ describe('FilmSearch', () => {
     expect(screen.getByRole('combobox', { name: /^developer$/i })).toHaveClass('utilitarian-input');
     expect(screen.getByRole('combobox', { name: /dilution/i })).toHaveClass('utilitarian-input');
     expect(screen.getByRole('button', { name: /iso 400/i })).toHaveClass('mobile-form-control-compact');
-    expect(screen.getByLabelText(/ai search/i)).toHaveClass('md:max-w-5xl');
+    expect(screen.getByLabelText(/recipe search/i)).toHaveClass('md:max-w-5xl');
   });
 
   it('filters film suggestions by process mode', async () => {
@@ -180,8 +205,8 @@ describe('FilmSearch', () => {
 
     renderFilmSearch();
 
-    await fillCoreFields(user, ' Mystery 80 ', ' Custom Soup ');
-    await user.click(screen.getByRole('button', { name: /ask ai/i }));
+    fillCoreFields(' Mystery 80 ', ' Custom Soup ');
+    await user.click(screen.getByRole('button', { name: /ask gemini/i }));
 
     await waitFor(() => {
       expect(getDevTimesMock).toHaveBeenCalledWith(
@@ -226,8 +251,8 @@ describe('FilmSearch', () => {
       onSavePreset,
     });
 
-    await fillCoreFields(user, 'Tri-X 400', 'Rodinal');
-    await user.click(screen.getByRole('button', { name: /ask ai/i }));
+    fillCoreFields('Tri-X 400', 'Rodinal');
+    await user.click(screen.getByRole('button', { name: /ask gemini/i }));
 
     await waitFor(() =>
       expect(screen.getByText(/gemini found 1 option/i)).toBeInTheDocument(),
@@ -255,8 +280,8 @@ describe('FilmSearch', () => {
 
     renderFilmSearch();
 
-    await fillCoreFields(user, 'Tri-X 400', 'Rodinal');
-    await user.click(screen.getByRole('button', { name: /ask ai/i }));
+    fillCoreFields('Tri-X 400', 'Rodinal');
+    await user.click(screen.getByRole('button', { name: /ask gemini/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/rate limiting requests/i)).toBeInTheDocument();
@@ -293,8 +318,8 @@ describe('FilmSearch', () => {
 
     renderFilmSearch({ onProviderChange });
 
-    await fillCoreFields(user, 'Tri-X 400', 'Rodinal');
-    await user.click(screen.getByRole('button', { name: /ask ai/i }));
+    fillCoreFields('Tri-X 400', 'Rodinal');
+    await user.click(screen.getByRole('button', { name: /ask gemini/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/returned unusable recipe data/i)).toBeInTheDocument();
@@ -329,8 +354,8 @@ describe('FilmSearch', () => {
       onOpenSettings,
     });
 
-    await fillCoreFields(user, 'Tri-X 400', 'Rodinal');
-    await user.click(screen.getByRole('button', { name: /ask ai/i }));
+    fillCoreFields('Tri-X 400', 'Rodinal');
+    await user.click(screen.getByRole('button', { name: /ask gemini/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/needs a valid api key/i)).toBeInTheDocument();
@@ -364,17 +389,17 @@ describe('FilmSearch', () => {
 
     renderFilmSearch();
 
-    await fillCoreFields(user, 'Tri-X 400', 'Rodinal');
-    await user.click(screen.getByRole('button', { name: /ask ai/i }));
+    fillCoreFields('Tri-X 400', 'Rodinal');
+    await user.click(screen.getByRole('button', { name: /ask gemini/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/gemini found 1 option/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /ask ai/i })).toBeEnabled();
+      expect(screen.getByRole('button', { name: /ask gemini/i })).toBeEnabled();
     });
 
-    await user.click(screen.getByRole('button', { name: /mistral/i }));
+    await user.click(screen.getByRole('button', { name: /^mistral$/i }));
 
-    const aiSearch = screen.getByLabelText(/ai search/i);
+    const aiSearch = screen.getByLabelText(/recipe search/i);
     fireEvent.touchStart(aiSearch, {
       touches: [{ clientX: 20, clientY: 20 }],
     });
@@ -402,7 +427,11 @@ describe('FilmSearch', () => {
     });
   });
 
-  it('clears stale results on pull when offline instead of retrying', async () => {
+  it.each([true, false])('clears stale results offline with cache pending = %s', async pending => {
+    let finish!: () => void;
+    const write = new Promise<void>(resolve => { finish = resolve; });
+    const cache = vi.spyOn(storage, 'saveCachedAiRecipe').mockReturnValueOnce(write);
+    if (!pending) finish();
     const user = userEvent.setup();
 
     getDevTimesMock.mockResolvedValueOnce({
@@ -423,20 +452,21 @@ describe('FilmSearch', () => {
       apiKeys: { gemini: 'gemini-key', mistral: '' },
     });
 
-    await fillCoreFields(user, 'Tri-X 400', 'Rodinal');
-    await user.click(screen.getByRole('button', { name: /ask ai/i }));
+    fillCoreFields('Tri-X 400', 'Rodinal');
+    await user.click(screen.getByRole('button', { name: /ask gemini/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/gemini found 1 option/i)).toBeInTheDocument();
     });
 
+    expect(cache).toHaveBeenCalledOnce();
     setOnlineStatus(false);
     window.dispatchEvent(new Event('offline'));
     await waitFor(() => {
       expect(screen.getByText(/you're offline/i)).toBeInTheDocument();
     });
 
-    const aiSearch = screen.getByLabelText(/ai search/i);
+    const aiSearch = screen.getByLabelText(/recipe search/i);
     fireEvent.touchStart(aiSearch, {
       touches: [{ clientX: 20, clientY: 20 }],
     });
@@ -449,6 +479,10 @@ describe('FilmSearch', () => {
       expect(screen.queryByText(/gemini found 1 option/i)).not.toBeInTheDocument();
       expect(screen.getByText(/you're offline/i)).toBeInTheDocument();
     });
+    finish();
+    await write;
+    cache.mockRestore();
+    expect(screen.queryByText(/gemini found 1 option/i)).not.toBeInTheDocument();
     expect(getDevTimesMock).toHaveBeenCalledTimes(1);
   });
 
@@ -473,18 +507,15 @@ describe('FilmSearch', () => {
 
     renderFilmSearch();
 
-    await fillCoreFields(user, 'Tri-X 400', 'Rodinal');
+    fillCoreFields('Tri-X 400', 'Rodinal');
 
-    const form = screen.getByRole('button', { name: /ask ai/i }).closest('form');
-    expect(form).not.toBeNull();
-
-    fireEvent.submit(form as HTMLFormElement);
+    await user.click(screen.getByRole('button', { name: /ask gemini/i }));
     await waitFor(() => {
       expect(getDevTimesMock).toHaveBeenCalledTimes(1);
     });
 
-    await user.click(screen.getByRole('button', { name: /mistral/i }));
-    fireEvent.submit(form as HTMLFormElement);
+    await user.click(screen.getByRole('button', { name: /^mistral$/i }));
+    await user.click(screen.getByRole('button', { name: /ask mistral/i }));
 
     await waitFor(() => {
       expect(getDevTimesMock).toHaveBeenCalledTimes(2);

@@ -177,7 +177,7 @@ describe('App', () => {
     await user.click(screen.getAllByRole('button', { name: 'How to use' })[0]);
 
     expect(screen.getByText('Run the Timer')).toBeInTheDocument();
-    expect(screen.getByText(/offline chart and cache first/i)).toBeInTheDocument();
+    expect(screen.getByText(/Find times checks the chart and cache locally/i)).toBeInTheDocument();
     expect(screen.getByText(/recipes, chemistry, and session history stay on this device/i)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /how to use darktimer/i }).closest('.help-modal-panel')).toHaveClass('help-modal-panel');
     expect(screen.getByRole('button', { name: 'Close help' }).parentElement).toHaveClass('help-modal-header');

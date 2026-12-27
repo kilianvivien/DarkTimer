@@ -7,7 +7,7 @@ import {
 } from './storage';
 
 const BACKUP_APP_ID = 'darktimer';
-const BACKUP_FORMAT_VERSION = 1;
+const BACKUP_FORMAT_VERSION = 2;
 
 export interface BackupFile extends StoredDataSnapshot {
   app: typeof BACKUP_APP_ID;

@@ -1,5 +1,6 @@
+import { formatTime } from './lib/utils';
 import React, { Suspense, lazy, startTransition, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { ManualTimerForm } from './components/ManualTimerForm';
+import { ManualTimerForm, type ManualFormState } from './components/ManualTimerForm';
 import { GithubIcon } from './components/GithubIcon';
 import { DevRecipe, type Session } from './services/recipe';
 import { deletePreset, savePreset, updatePreset } from './services/presets';
@@ -37,7 +38,7 @@ import { requestPersistentStorage } from './services/backup';
 import {
   clearStoredActiveTimerSession,
   clearStoredSessions,
-  saveStoredSession,
+  commitRun,
   updateStoredSessionLog,
   saveStoredChem,
   updateStoredChem,
@@ -94,7 +95,7 @@ const SessionView = lazy(() =>
 
 const NAV_ITEMS: { view: View; label: string; Icon: React.FC<{ size?: number; className?: string }> }[] = [
   { view: 'manual',   label: 'Manual',   Icon: Sliders },
-  { view: 'ai',       label: 'AI',       Icon: Sparkles },
+  { view: 'ai',       label: 'Find',       Icon: Sparkles },
   { view: 'library',  label: 'Library',  Icon: Library },
   { view: 'chems',    label: 'Chems',    Icon: FlaskConical },
   { view: 'settings', label: 'Settings', Icon: Settings },
@@ -144,6 +145,8 @@ const INSTALL_STEP_ICONS = {
 
 export default function App() {
   const [recipe, setRecipe] = useState<DevRecipe | null>(null);
+  const [draft, setDraft] = useState<Partial<ManualFormState>>();
+  const [repeat, setRepeat] = useState<Session['run']>();
   const [editingPreset, setEditingPreset] = useState<Preset | null>(null);
   const [view, setView] = useState<View>(getInitialView);
   const [showHelp, setShowHelp] = useState(false);
@@ -155,6 +158,10 @@ export default function App() {
   const { data: settings, isLoading: settingsLoading } = useStoredSettings(DEFAULT_SETTINGS);
   const { data: presets, isLoading: presetsLoading } = useStoredPresets();
   const { data: sessions, isLoading: sessionsLoading } = useStoredSessions();
+  const latest = sessions.reduce<Session | undefined>((last, session) =>
+    session.status === 'completed' && session.run && (!last || session.endTime > last.endTime) ? session : last, undefined);
+  const lastPhases = latest?.run?.timerPhases;
+  const lastPhase = lastPhases?.find(phase => phase.name.toLowerCase() === 'developer') ?? lastPhases?.[0];
   const { data: chems } = useStoredChems();
   const { data: activeTimerSession, isLoading: activeTimerLoading } = useStoredActiveTimerSession();
   const {
@@ -237,7 +244,8 @@ export default function App() {
     setResumeSession(activeTimerSession);
   }, [activeTimerSession, recipe, view]);
 
-  const handleStartTimer = (newRecipe: DevRecipe) => {
+  const handleStartTimer = (newRecipe: DevRecipe, schedule?: Session['run']) => {
+    setRepeat(schedule);
     setResumeSession(null);
     setEditingPreset(null);
     setRecipe(newRecipe);
@@ -383,24 +391,13 @@ export default function App() {
   };
 
   const handleSaveSession = async (session: Session) => {
-    try {
-      await saveStoredSession(session);
-      // Once there is history worth keeping, ask the browser not to evict it.
-      void requestPersistentStorage();
-
-      if (settings.autoTrackChemRolls && session.status === 'completed') {
-        const devName = session.recipe.developer.toLowerCase().trim();
-        const match = chems.find(
-          (c) => c.type === 'developer' && c.name.toLowerCase().trim() === devName,
-        );
-        if (match) {
-          await incrementChemRollCount(match.id);
-        }
-      }
-    } catch (error) {
-      console.error('Failed to save session history entry:', error);
-      notify('Session history could not be saved.', 'error');
-    }
+    const skipped = session.run?.outcomes.some(event => event.action === 'skipped' &&
+      session.run?.timerPhases[event.index]?.name.toLowerCase() === 'developer');
+    const confirmed = !!(skipped && session.status === 'completed' && settings.autoTrackChemRolls &&
+      session.run?.batch && window.confirm('Developer was skipped. Count a roll for ' + session.run.batch.label + '?'));
+    const saved = await commitRun(session, settings.autoTrackChemRolls, confirmed);
+    void requestPersistentStorage();
+    return saved;
   };
 
   const handleUpdateSessionLog = async (
@@ -456,6 +453,7 @@ export default function App() {
       return;
     }
 
+    setRepeat(undefined);
     setRecipe(resumeSession.recipe);
     setNavDirection(1);
     startTransition(() => setView('timer'));
@@ -463,7 +461,7 @@ export default function App() {
 
   const handleDiscardStoredSession = async () => {
     try {
-      await clearStoredActiveTimerSession();
+      await clearStoredActiveTimerSession(resumeSession?.runId);
       setResumeSession(null);
       notify('Discarded the interrupted timer session.');
     } catch (error) {
@@ -491,7 +489,7 @@ export default function App() {
   // session in history or a small preset library.
   const hasProvenValue = sessions.length >= 1 || presets.length >= 2;
   const showInstallBanner =
-    !pwaUpdate.isStandalone &&
+    pwaUpdate.isOnline && !activeTimerSession && !activeTimerLoading && !pwaUpdate.isStandalone &&
     !pwaUpdate.isInstallDismissed &&
     !pwaUpdate.needRefresh &&
     hasProvenValue &&
@@ -499,7 +497,7 @@ export default function App() {
     (pwaUpdate.isInstallPromptAvailable || installInstructions);
   // Never interrupt a running development session with an update prompt —
   // reloading mid-development would ruin the film even with session resumption.
-  const showUpdateBanner = pwaUpdate.needRefresh && view !== 'timer';
+  const showUpdateBanner = pwaUpdate.needRefresh && !activeTimerLoading && !activeTimerSession && view !== 'timer';
 
   const activeView = view === 'timer' ? 'manual' : view;
   const viewMotion = reduceMotion
@@ -523,6 +521,7 @@ export default function App() {
             type="button"
             className="press-feedback flex items-center cursor-pointer text-left"
             onClick={reset}
+            disabled={view === 'timer'}
             aria-label="Return to manual timer"
           >
             <span className="font-mono font-bold tracking-tighter text-sm uppercase">DARK<span className="text-accent-red">TIMER</span></span>
@@ -575,6 +574,7 @@ export default function App() {
             type="button"
             className="press-feedback flex min-h-16 w-full flex-col items-center justify-center rounded-[1.15rem] py-2 font-mono text-[13px] font-bold uppercase leading-none tracking-tighter"
             onClick={reset}
+            disabled={view === 'timer'}
             aria-label="Return to manual timer"
           >
             <span>DARK</span>
@@ -646,6 +646,25 @@ export default function App() {
           handlePanEnd(event as PointerEvent, info);
         }}
       >
+        <AnimatePresence>
+          {!pwaUpdate.isOnline && view !== 'timer' && (
+            <motion.div
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="mb-4 w-full max-w-2xl"
+              aria-live="polite"
+            >
+              <div className="rounded-2xl border border-accent-red/35 bg-black/80 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,0,0,0.08),0_18px_48px_rgba(0,0,0,0.7)] backdrop-blur-2xl">
+                <p className="font-mono text-[11px] uppercase tracking-[0.24em] text-accent-red">Offline</p>
+                <p className="mt-1 text-sm leading-relaxed text-white/75">
+                  Manual recipes, your saved presets, chemistry, and timers still work. Find times checks the chart and cached recipes.
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {!appReady ? (
           <ViewLoader label="Loading DarkTimer" detail="Preparing your presets, settings, and secure local storage." />
         ) : (
@@ -660,7 +679,15 @@ export default function App() {
                 <h1 className="text-xl md:text-2xl font-bold tracking-tight uppercase">Manual Timer</h1>
                 <p className="mono-label">Input your own development parameters</p>
               </div>
+              {latest && lastPhase && !editingPreset && <button className="utilitarian-button w-full max-w-2xl p-4 [overflow-wrap:anywhere]"
+                onClick={() => handleStartTimer(latest.recipe, latest.run)}>
+                Repeat last completed run
+                <span className="block text-xs text-ui-gray">{latest.recipe.film} · {latest.recipe.developer} · {latest.recipe.tempC}°C · {lastPhase.name} {formatTime(lastPhase.duration)}</span>
+              </button>}
               <ManualTimerForm
+                key={editingPreset?.id ?? "draft"}
+                draft={draft}
+                onDraft={setDraft}
                 editingPreset={editingPreset}
                 onCancelEdit={() => setEditingPreset(null)}
                 onStart={handleStartTimer}
@@ -672,17 +699,18 @@ export default function App() {
           )}
 
           {view === 'ai' && (
-            <Suspense fallback={<ViewLoader label="Loading AI assistant" />}>
+            <Suspense fallback={<ViewLoader label="Loading Find" />}>
               <motion.div
                 key="ai"
                 {...viewMotion}
                 className="w-full flex flex-col items-center space-y-6 md:space-y-8"
               >
                 <div className="text-center space-y-2">
-                  <h1 className="text-xl md:text-2xl font-bold tracking-tight uppercase">AI Assistant</h1>
-                  <p className="mono-label">Search for recipes using Gemini or Mistral</p>
+                  <h1 className="text-xl md:text-2xl font-bold tracking-tight uppercase">Find</h1>
+                  <p className="mono-label">Search the offline chart and cached recipes</p>
                 </div>
                 <FilmSearch
+                  onManual={query => { setEditingPreset(null); setDraft(query); changeView('manual'); }}
                   apiKeys={apiKeys}
                   hasEncryptedApiKeys={hasEncryptedApiKeys}
                   isVaultLocked={isApiKeyVaultLocked}
@@ -779,6 +807,8 @@ export default function App() {
                 <SessionView
                   recipe={recipe}
                   initialSession={resumeSession}
+                  repeat={repeat}
+                  onUpdateLog={handleUpdateSessionLog}
                   onExit={reset}
                   onSaveSession={handleSaveSession}
                   onToggleTheme={handleToggleSafelight}
@@ -792,7 +822,7 @@ export default function App() {
       </motion.main>
 
       {/* Mobile bottom nav bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] pointer-events-none">
+      <nav hidden={view === 'timer'} className="md:hidden fixed bottom-0 inset-x-0 z-50 px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] pointer-events-none">
         <div className="pointer-events-auto mx-auto max-w-md rounded-[1.6rem] border border-white/[0.07] bg-black/60 shadow-[0_-28px_64px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-2xl">
           <div className="flex p-1 gap-0.5">
             {NAV_ITEMS.map(({ view: v, label, Icon }) => (
@@ -856,8 +886,8 @@ export default function App() {
                   <p className="text-sm leading-relaxed">Build a recipe from scratch: choose the process, film, developer, dilution, ISO, and temperature. Set the duration and agitation for each bath, then save it or start immediately.</p>
                 </div>
                 <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 sm:p-4">
-                  <p className="font-mono text-xs uppercase tracking-widest text-white">AI Assistant</p>
-                  <p className="text-sm leading-relaxed">Enter your film and developer to look for a starting point. DarkTimer checks its offline chart and cache first, then uses Gemini or Mistral when a local API key and connection are available.</p>
+                  <p className="font-mono text-xs uppercase tracking-widest text-white">Find</p>
+                  <p className="text-sm leading-relaxed">Enter your film and developer to look for a starting point. Find times checks the chart and cache locally. Only Ask Gemini or Ask Mistral sends a query online.</p>
                 </div>
                 <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 sm:p-4">
                   <p className="font-mono text-xs uppercase tracking-widest text-white">Run the Timer</p>
@@ -865,7 +895,7 @@ export default function App() {
                 </div>
                 <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 sm:p-4">
                   <p className="font-mono text-xs uppercase tracking-widest text-white">Library</p>
-                  <p className="text-sm leading-relaxed">Recipes holds reusable presets saved from Manual or AI. History records completed and interrupted sessions so you can inspect what was run and quickly reuse a proven setup.</p>
+                  <p className="text-sm leading-relaxed">Recipes holds reusable presets saved from Manual or Find. History records completed and interrupted sessions so you can inspect what was run and quickly reuse a proven setup.</p>
                 </div>
                 <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 sm:p-4">
                   <p className="font-mono text-xs uppercase tracking-widest text-white">Chemistry</p>
@@ -908,25 +938,6 @@ export default function App() {
                   <X size={16} />
                 </button>
               </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {!pwaUpdate.isOnline && (
-          <motion.div
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[60] md:inset-x-auto md:right-6 md:w-[24rem]"
-            aria-live="polite"
-          >
-            <div className="rounded-2xl border border-accent-red/35 bg-black/80 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,0,0,0.08),0_18px_48px_rgba(0,0,0,0.7)] backdrop-blur-2xl">
-              <p className="font-mono text-[11px] uppercase tracking-[0.24em] text-accent-red">Offline</p>
-              <p className="mt-1 text-sm leading-relaxed text-white/75">
-                Manual recipes, your saved presets, chemistry, and timers still work. AI lookups use cached results when available.
-              </p>
             </div>
           </motion.div>
         )}

@@ -10,13 +10,19 @@ import {
   getAgitationLabel,
   getAgitationInterval,
   type SessionStatus,
+  type PhaseOutcome,
+  type RunDetails,
+  type BatchSnapshot,
 } from '../services/recipe';
+import { phaseClock, nextAgitation } from '../services/timerClock';
 import { showNotification } from '../services/notifications';
 import { crossedAgitationPoint, getPhaseCues } from '../services/cueSchedule';
 import { clearStoredActiveTimerSession, saveStoredActiveTimerSession } from '../services/storage';
 import type { UserSettings } from '../services/userSettings';
 
 export interface TimerSessionResult {
+  id: string;
+  run: RunDetails;
   startTime: number;
   endTime: number;
   status: SessionStatus;
@@ -24,6 +30,10 @@ export interface TimerSessionResult {
 }
 
 interface TimerProps {
+  batch?: BatchSnapshot;
+  onLock?: (locked: boolean) => void;
+  exitRef?: React.Ref<{ exit: () => void }>;
+  needsSelection?: boolean;
   recipeSnapshot: ActiveTimerSession['recipe'];
   phases: DevPhase[];
   compensationAddedSeconds?: number;
@@ -35,10 +45,28 @@ interface TimerProps {
   settings: UserSettings;
 }
 
+function RunDialog({ children, close }: { children: React.ReactNode; close?: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal?.();
+    if (!dialog.open) dialog.open = true;
+    return () => dialog.close?.();
+  }, []);
+  return <dialog ref={ref} aria-label="Run controls" onCancel={event => {
+    event.preventDefault();
+    close?.();
+  }} className="m-auto w-80 max-w-[94vw] bg-dark-panel text-white p-5 utilitarian-border backdrop:bg-black/70">
+    <div className="grid gap-3 text-center">{children}</div>
+  </dialog>;
+}
+
 export const Timer: React.FC<TimerProps> = ({
   recipeSnapshot,
-  phases,
-  compensationAddedSeconds = 0,
+  onLock, exitRef, needsSelection,
+  batch: setupBatch,
+  phases: setupPhases,
+  compensationAddedSeconds: setupSeconds = 0,
   initialSession = null,
   onComplete,
   onExitSession,
@@ -46,6 +74,27 @@ export const Timer: React.FC<TimerProps> = ({
   onToggleTheme,
   settings,
 }) => {
+  const [frozen, setFrozen] = useState<RunDetails | null>(() => initialSession ? {
+    timerPhases: initialSession.timerPhases, compensationAddedSeconds: initialSession.compensationAddedSeconds,
+    batch: initialSession.batch, outcomes: initialSession.outcomes ?? [],
+  } : null);
+  const phases = frozen?.timerPhases ?? setupPhases;
+  const compensationAddedSeconds = frozen?.compensationAddedSeconds ?? setupSeconds;
+  const runId = useRef(initialSession ? initialSession.runId ?? 'legacy-' + (initialSession.startedAt ?? initialSession.updatedAt) : undefined);
+  const outcomes = useRef(initialSession?.outcomes ?? []);
+  const [prompt, setPrompt] = useState<'exit' | 'reset' | 'skip' | null>(null);
+  const [warning, setWarning] = useState(false);
+  const [pending, setPending] = useState(initialSession?.pendingEnd);
+  const [failed, setFailed] = useState(!!initialSession?.pendingEnd);
+  const [saving, setSaving] = useState(false);
+  const [overrun, setOverrun] = useState(initialSession?.overrunSince);
+  const [now, setNow] = useState(Date.now);
+  const interrupted = useRef(!!initialSession?.isActive || initialSession?.countdownRemaining != null || document.hidden);
+  const [pausedCountdown, setPausedCountdown] = useState(initialSession?.pausedCountdown);
+  const [tested, setTested] = useState(false);
+  const testCue = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(testCue.current), []);
+  const [audioFailed, setAudioFailed] = useState(false);
   const notificationsEnabled = settings.notificationsEnabled;
   const countdownFrom = settings.phaseCountdown;
   const yoloRunEnabled = settings.yoloRun;
@@ -81,9 +130,9 @@ export const Timer: React.FC<TimerProps> = ({
   const countdownEndsAtRef = useRef<number | null>(initialSession?.countdownEndsAt ?? null);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const lastPersistedSignatureRef = useRef('');
-  const sessionClosedRef = useRef(false);
+  const sessionClosedRef = useRef(!!initialSession?.pendingEnd);
   const sessionStartTimeRef = useRef<number | null>(initialSession?.startedAt ?? null);
-  const hasProgressRef = useRef(false);
+  const hasProgressRef = useRef(!!initialSession && (initialPhaseIndex > 0 || timeLeft < initialPhase.duration));
   const phasesCompletedRef = useRef(initialSession?.currentPhaseIndex ?? 0);
   const sessionReportedRef = useRef(false);
   const lastCountdownCueRef = useRef<number | null>(null);
@@ -118,7 +167,8 @@ export const Timer: React.FC<TimerProps> = ({
     }
 
     if (!audioContextRef.current) {
-      const ctx = new AudioCtx();
+      let ctx: AudioContext;
+      try { ctx = new AudioCtx(); } catch { setAudioFailed(true); return null; }
       // A suspended context freezes its clock, so queued cues must be rebuilt.
       ctx.onstatechange = () => setAudioEpoch((current) => current + 1);
       audioContextRef.current = ctx;
@@ -134,6 +184,7 @@ export const Timer: React.FC<TimerProps> = ({
     }
 
     void ctx.resume().catch((error) => {
+      setAudioFailed(true);
       console.error('Failed to resume audio context:', error);
     });
   };
@@ -257,11 +308,17 @@ export const Timer: React.FC<TimerProps> = ({
   };
 
   const startSession = () => {
-    if (sessionStartTimeRef.current !== null) {
+    if (sessionStartTimeRef.current !== null) return;
+    if (runId.current) {
+      sessionStartTimeRef.current = Date.now();
       return;
     }
 
     sessionClosedRef.current = false;
+    runId.current = crypto.randomUUID();
+    if (agitationOverride) record(agitationOverride, 0);
+    setFrozen({ timerPhases: phases, compensationAddedSeconds, batch: setupBatch, outcomes: outcomes.current });
+    onLock?.(true);
     sessionStartTimeRef.current = Date.now();
     hasProgressRef.current = false;
     phasesCompletedRef.current = 0;
@@ -283,107 +340,124 @@ export const Timer: React.FC<TimerProps> = ({
     setIsActive(true);
   };
 
+  function record(action: PhaseOutcome['action'], elapsed = elapsedSeconds()) {
+    outcomes.current = [...outcomes.current, { index: currentPhaseIndex, action, elapsed }];
+  }
+
+  function elapsedSeconds() {
+    if (overrun != null) return phases[currentPhaseIndex].duration + Math.floor((Date.now() - overrun) / 1000);
+    if (phaseStartedAtRef.current != null) return Math.max(0, Math.floor((Date.now() - phaseStartedAtRef.current) / 1000));
+    return phases[currentPhaseIndex].duration - timeLeft;
+  }
+
   const syncTimeLeftFromNow = () => {
     const startedAt = phaseStartedAtRef.current;
     const current = phases[currentPhaseIndex];
-
-    if (!isActive || !current || startedAt === null) {
-      return;
-    }
-
-    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-
-    if (elapsedSeconds >= current.duration) {
-      const nextPhaseIndex = currentPhaseIndex + 1;
-      if (!cuesScheduledRef.current) {
-        playBeep(880, 0.5);
-      }
-
-      if (nextPhaseIndex < phases.length) {
-        const nextPhase = phases[nextPhaseIndex];
-        phasesCompletedRef.current = nextPhaseIndex;
-        if (notificationsEnabled) {
-          showNotification(`${current.name} complete`, `Next: ${nextPhase.name}`);
-        }
-        // One long pulse for phase-end, distinct from the short-double agitation cue.
-        triggerVibration(400);
-        phaseStartedAtRef.current = null;
-        setCurrentPhaseIndex(nextPhaseIndex);
-        setTimeLeft(nextPhase.duration);
-        setIsActive(false);
-        setCountdown(null);
-        countdownEndsAtRef.current = null;
-        if (yoloRunEnabled) {
-          queuePhaseStart();
-        }
-        return;
-      }
-
-      phasesCompletedRef.current = phases.length;
-      sessionClosedRef.current = true;
-      if (notificationsEnabled) {
-        showNotification('Development complete', 'All phases finished.');
-      }
-      triggerVibration([400, 150, 400]);
+    if (!isActive || !current || startedAt === null || sessionClosedRef.current || document.hidden) return;
+    const clock = phaseClock(startedAt, current.duration, Date.now(), interrupted.current);
+    interrupted.current = false;
+    if (clock.left < current.duration) hasProgressRef.current = true;
+    setTimeLeft(clock.left);
+    if (clock.transition === 'tick') return;
+    setPrompt(null);
+    if (clock.transition === 'review') {
       phaseStartedAtRef.current = null;
       setIsActive(false);
+      setOverrun(clock.deadline);
+      setNow(Date.now());
+      return;
+    }
+    advance();
+  };
+
+  function advance() {
+    const current = phases[currentPhaseIndex];
+    record('finished');
+    setOverrun(undefined);
+    const nextPhaseIndex = currentPhaseIndex + 1;
+    if (overrun == null && !cuesScheduledRef.current) {
+      playBeep(880, 0.5);
+    }
+
+    if (nextPhaseIndex < phases.length) {
+      const nextPhase = phases[nextPhaseIndex];
+      phasesCompletedRef.current = nextPhaseIndex;
+      if (notificationsEnabled) {
+        showNotification(`${current.name} complete`, `Next: ${nextPhase.name}`);
+      }
+      // One long pulse for phase-end, distinct from the short-double agitation cue.
+      triggerVibration(400);
+      phaseStartedAtRef.current = null;
+      setCurrentPhaseIndex(nextPhaseIndex);
+      setTimeLeft(nextPhase.duration);
+      setIsActive(false);
       setCountdown(null);
-      void (async () => {
-        await clearStoredActiveTimerSession();
-        await exitFullscreen();
-        await reportSessionEnd('completed', phases.length);
-        onComplete();
-      })();
+      countdownEndsAtRef.current = null;
+      if (yoloRunEnabled) {
+        queuePhaseStart();
+      }
       return;
     }
 
-    const nextTimeLeft = current.duration - elapsedSeconds;
-    if (nextTimeLeft < current.duration) {
-      hasProgressRef.current = true;
-    }
-    setTimeLeft(nextTimeLeft);
-  };
+    phasesCompletedRef.current = phases.length;
+    if (notificationsEnabled) showNotification('Development complete', 'All phases finished.');
+    triggerVibration([400, 150, 400]);
+    void finish('completed');
+  }
 
-  const reportSessionEnd = async (status: SessionStatus, phasesCompleted = phasesCompletedRef.current) => {
-    if (sessionReportedRef.current || sessionStartTimeRef.current === null) {
-      return;
-    }
+  function buildSnapshot(): ActiveTimerSession {
+    return {
+      runId: runId.current, recipe: recipeSnapshot, timerPhases: phases,
+      batch: frozen?.batch, outcomes: outcomes.current, compensationAddedSeconds,
+      currentPhaseIndex, timeLeft, isActive, countdownRemaining: countdown,
+      countdownEndsAt: countdownEndsAtRef.current, phaseStartedAt: phaseStartedAtRef.current,
+      startedAt: sessionStartTimeRef.current, agitationOverride, updatedAt: Date.now(),
+      overrunSince: overrun, pausedCountdown,
+    };
+  }
 
+  async function finish(status: SessionStatus) {
+    if (sessionReportedRef.current || !runId.current) return;
     sessionReportedRef.current = true;
-    await onSessionEnd({
-      startTime: sessionStartTimeRef.current,
-      endTime: Date.now(),
-      status,
-      phasesCompleted,
-    });
-  };
+    sessionClosedRef.current = true;
+    setPrompt(null);
+    setFailed(false);
+    setIsActive(false);
+    setCountdown(null);
+    if (!pending && status !== 'completed') record('ended');
+    const end = pending ?? { status, endTime: Date.now() };
+    setPending(end);
+    const final = { ...buildSnapshot(), isActive: false, countdownRemaining: null,
+      phaseStartedAt: null, countdownEndsAt: null, pendingEnd: end };
+    phaseStartedAtRef.current = null;
+    countdownEndsAtRef.current = null;
+    // Keep an exact retry point even if the page closes during a failed commit.
+    await saveStoredActiveTimerSession(final).catch(() => setWarning(true));
+    try {
+      await onSessionEnd({
+        id: runId.current, startTime: sessionStartTimeRef.current ?? end.endTime,
+        ...end, phasesCompleted: status === 'completed' ? phases.length : phasesCompletedRef.current,
+        run: { timerPhases: phases, compensationAddedSeconds, batch: frozen?.batch, outcomes: outcomes.current },
+      });
+    } catch {
+      sessionReportedRef.current = false;
+      setFailed(true);
+      return;
+    }
+    await exitFullscreen();
+    if (status === 'completed') onComplete();
+    else onExitSession();
+  }
+
+  useEffect(() => {
+    if (overrun == null) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [overrun]);
 
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
-
-  useEffect(() => {
-    const resumePhaseIndex = initialSession?.currentPhaseIndex ?? 0;
-    const resumePhase = phases[resumePhaseIndex] ?? phases[0];
-    setCurrentPhaseIndex(resumePhaseIndex);
-    setTimeLeft(initialSession?.timeLeft ?? resumePhase?.duration ?? 0);
-    setIsActive(initialSession?.isActive ?? false);
-    setCountdown(initialSession?.countdownRemaining ?? null);
-    setIsAgitating(false);
-    setFlashVisible(false);
-    setIsImmersiveFallback(false);
-    setAgitationOverride(initialSession?.agitationOverride ?? null);
-    lastAgitationCueRef.current = null;
-    lastElapsedRef.current = null;
-    lastCountdownCueRef.current = null;
-    phaseStartedAtRef.current = initialSession?.phaseStartedAt ?? null;
-    countdownEndsAtRef.current = initialSession?.countdownEndsAt ?? null;
-    sessionClosedRef.current = false;
-    sessionStartTimeRef.current = initialSession?.startedAt ?? null;
-    hasProgressRef.current = (initialSession?.currentPhaseIndex ?? 0) > 0;
-    phasesCompletedRef.current = initialSession?.currentPhaseIndex ?? 0;
-    sessionReportedRef.current = false;
-  }, [initialSession, phases]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -410,8 +484,8 @@ export const Timer: React.FC<TimerProps> = ({
       return;
     }
 
-    if (!initialSession || currentPhaseIndex !== initialSession.currentPhaseIndex) {
-      setTimeLeft(phases[currentPhaseIndex].duration);
+    if (!frozen || currentPhaseIndex !== initialPhaseIndex) {
+      if (!frozen) setTimeLeft(phases[currentPhaseIndex].duration);
       setAgitationOverride(null);
     }
     setIsAgitating(false);
@@ -551,9 +625,9 @@ export const Timer: React.FC<TimerProps> = ({
 
     if (countdown === 0) {
       setCountdown(null);
+      phaseStartedAtRef.current = countdownEndsAtRef.current ?? Date.now();
       countdownEndsAtRef.current = null;
       startSession();
-      phaseStartedAtRef.current = Date.now();
       setIsActive(true);
       return;
     }
@@ -564,7 +638,7 @@ export const Timer: React.FC<TimerProps> = ({
 
     const syncCountdown = () => {
       const endsAt = countdownEndsAtRef.current;
-      if (endsAt === null) {
+      if (endsAt === null || document.hidden) {
         return;
       }
 
@@ -579,34 +653,8 @@ export const Timer: React.FC<TimerProps> = ({
 
   useEffect(() => {
     const persistSession = async () => {
-      if (sessionClosedRef.current) {
-        await clearStoredActiveTimerSession();
-        return;
-      }
-
-      const hasStoredState =
-        sessionStartTimeRef.current !== null || countdown !== null || isActive || currentPhaseIndex > 0;
-
-      if (!hasStoredState) {
-        await clearStoredActiveTimerSession();
-        return;
-      }
-
-      const snapshot = {
-        recipe: recipeSnapshot,
-        timerPhases: phases,
-        compensationAddedSeconds,
-        currentPhaseIndex,
-        timeLeft,
-        isActive,
-        countdownRemaining: countdown,
-        countdownEndsAt: countdownEndsAtRef.current,
-        phaseStartedAt: phaseStartedAtRef.current,
-        startedAt: sessionStartTimeRef.current,
-        agitationOverride,
-        updatedAt: Date.now(),
-      } satisfies ActiveTimerSession;
-
+      if (sessionClosedRef.current || !runId.current || !frozen || saving) return;
+      const snapshot = buildSnapshot();
       const signature = JSON.stringify(snapshot);
       if (signature === lastPersistedSignatureRef.current) {
         return;
@@ -617,9 +665,10 @@ export const Timer: React.FC<TimerProps> = ({
     };
 
     void persistSession().catch((error) => {
+      setWarning(true);
       console.error('Failed to persist active timer session:', error);
     });
-  }, [agitationOverride, compensationAddedSeconds, countdown, currentPhaseIndex, isActive, phases, recipeSnapshot, timeLeft]);
+  }, [frozen, overrun, pausedCountdown, saving, agitationOverride, compensationAddedSeconds, countdown, currentPhaseIndex, isActive, phases, recipeSnapshot, timeLeft]);
 
   useEffect(() => {
     const acquireWakeLock = async () => {
@@ -654,6 +703,11 @@ export const Timer: React.FC<TimerProps> = ({
       }
     };
 
+    const reacquire = () => {
+      if (wakeLockRef.current && !wakeLockRef.current.released) return;
+      void acquireWakeLock();
+    };
+    document.addEventListener('visibilitychange', reacquire);
     if (isActive) {
       if (typeof navigator !== 'undefined' && !('wakeLock' in navigator)) {
         // Older iOS Safari — the screen can auto-lock mid-session.
@@ -666,6 +720,7 @@ export const Timer: React.FC<TimerProps> = ({
     }
 
     return () => {
+      document.removeEventListener('visibilitychange', reacquire);
       void releaseWakeLock();
     };
   }, [isActive]);
@@ -673,9 +728,11 @@ export const Timer: React.FC<TimerProps> = ({
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState !== 'visible') {
+        interrupted.current = true;
         return;
       }
 
+      if (audioContextRef.current) setAudioEpoch(epoch => epoch + 1);
       if (countdown !== null && countdownEndsAtRef.current !== null) {
         const remaining = Math.max(0, Math.ceil((countdownEndsAtRef.current - Date.now()) / 1000));
         setCountdown(remaining);
@@ -691,33 +748,45 @@ export const Timer: React.FC<TimerProps> = ({
   }, [countdown, currentPhaseIndex, isActive, phases]);
 
   const toggleTimer = () => {
-    if (countdown !== null) {
-      setCountdown(null); // cancel pre-start countdown
+    if (pending || saving || overrun != null || (!frozen && needsSelection)) return;
+    clearTimeout(testCue.current);
+    if (pausedCountdown != null) {
+      primeAudio();
+      countdownEndsAtRef.current = Date.now() + pausedCountdown * 1000;
+      setCountdown(pausedCountdown);
+      setPausedCountdown(undefined);
+    } else if (countdown !== null) {
+      setCountdown(null);
+      setPausedCountdown(undefined);
       countdownEndsAtRef.current = null;
-    } else if (isFreshSessionStart()) {
-      primeAudio();
-      void requestFullscreen();
-      startSession();
-      queuePhaseStart();
-    } else if (isFreshPhaseStart()) {
-      primeAudio();
-      queuePhaseStart();
+      if (!hasProgressRef.current && currentPhaseIndex === 0 && outcomes.current.every(event =>
+        event.action === 'stand' || event.action === 'every-30s' || event.action === 'every-60s')) {
+        outcomes.current = [];
+        void clearStoredActiveTimerSession(runId.current).catch(() => setWarning(true));
+        sessionStartTimeRef.current = null;
+        runId.current = undefined;
+        setFrozen(null);
+        onLock?.(false);
+        setPrompt(null);
+        void exitFullscreen();
+      }
+    } else if (isActive) {
+      syncTimeLeftFromNow();
+      if (phaseStartedAtRef.current !== null) {
+        phaseStartedAtRef.current = null;
+        setIsActive(false);
+      }
     } else {
       primeAudio();
-      setIsActive((value) => {
-        const nextValue = !value;
-        if (nextValue) {
-          sessionClosedRef.current = false;
-          if (sessionStartTimeRef.current === null) {
-            startSession();
-          }
-          phaseStartedAtRef.current = Date.now() - Math.max(0, (phases[currentPhaseIndex].duration - timeLeft) * 1000);
-        } else {
-          syncTimeLeftFromNow();
-          phaseStartedAtRef.current = null;
-        }
-        return nextValue;
-      });
+      if (isFreshSessionStart()) {
+        void requestFullscreen();
+        startSession();
+      }
+      if (isFreshPhaseStart()) queuePhaseStart();
+      else {
+        phaseStartedAtRef.current = Date.now() - (phases[currentPhaseIndex].duration - timeLeft) * 1000;
+        setIsActive(true);
+      }
     }
   };
 
@@ -730,6 +799,9 @@ export const Timer: React.FC<TimerProps> = ({
   };
 
   const resetTimer = () => {
+    record('reset');
+    setPausedCountdown(undefined);
+    setPrompt(null);
     setIsActive(false);
     setCountdown(null);
     countdownEndsAtRef.current = null;
@@ -741,6 +813,12 @@ export const Timer: React.FC<TimerProps> = ({
   };
   const skipPhase = () => {
     if (currentPhaseIndex < phases.length - 1) {
+      record('skipped');
+      hasProgressRef.current = true;
+      phasesCompletedRef.current = currentPhaseIndex + 1;
+      setPrompt(null);
+      setPausedCountdown(undefined);
+      setTimeLeft(phases[currentPhaseIndex + 1].duration);
       setCurrentPhaseIndex((prev) => prev + 1);
       setIsActive(false);
       setCountdown(null);
@@ -750,21 +828,36 @@ export const Timer: React.FC<TimerProps> = ({
     }
   };
 
-  const handleExitSession = async () => {
-    sessionClosedRef.current = true;
-    setIsActive(false);
-    setCountdown(null);
-    countdownEndsAtRef.current = null;
-    phaseStartedAtRef.current = null;
-    setIsAgitating(false);
-    setFlashVisible(false);
-    await clearStoredActiveTimerSession();
-    await exitFullscreen();
-    if (sessionStartTimeRef.current !== null) {
-      await reportSessionEnd(hasProgressRef.current ? 'partial' : 'aborted');
-    }
-    onExitSession();
+  const handleExitSession = () => {
+    if (pending || saving) return;
+    if (runId.current) setPrompt('exit');
+    else void exitFullscreen().then(onExitSession);
   };
+  React.useImperativeHandle(exitRef, () => ({ exit: handleExitSession }));
+
+  async function saveAndLeave() {
+    const left = isActive ? Math.max(0, phases[currentPhaseIndex].duration - elapsedSeconds()) : timeLeft;
+    const missed = isActive && left === 0 ? (phaseStartedAtRef.current ?? Date.now()) + phases[currentPhaseIndex].duration * 1000 : overrun;
+    setOverrun(missed);
+    const paused = { ...buildSnapshot(), overrunSince: missed, timeLeft: left, isActive: false, phaseStartedAt: null,
+      pausedCountdown: countdown ?? pausedCountdown, countdownRemaining: null, countdownEndsAt: null };
+    setSaving(true);
+    setIsActive(false);
+    setTimeLeft(left);
+    setPausedCountdown(paused.pausedCountdown);
+    setCountdown(null);
+    phaseStartedAtRef.current = null;
+    countdownEndsAtRef.current = null;
+    try {
+      await saveStoredActiveTimerSession(paused);
+      await exitFullscreen();
+      onExitSession();
+    } catch {
+      setWarning(true);
+      setSaving(false);
+      setPrompt(null);
+    }
+  }
 
   const handleLeaveFullscreen = async () => {
     await exitFullscreen();
@@ -776,12 +869,15 @@ export const Timer: React.FC<TimerProps> = ({
   const effectiveAgitationMode = agitationOverride ?? currentPhase?.agitationMode ?? null;
   const agitationDetails = getAgitationDescription(effectiveAgitationMode);
 
+  const nextCue = nextAgitation(currentPhase?.duration ?? 0, timeLeft, getAgitationInterval(effectiveAgitationMode));
+  const noAudio = audioFailed || !(window.AudioContext || 'webkitAudioContext' in window);
   const AGITATION_CYCLE: AgitationMode[] = ['every-60s', 'every-30s', 'stand'];
   const cycleAgitation = () => {
     const current = effectiveAgitationMode ?? 'stand';
     const idx = AGITATION_CYCLE.indexOf(current);
     const next = AGITATION_CYCLE[(idx + 1) % AGITATION_CYCLE.length];
     lastAgitationCueRef.current = null; // reset so next cycle fires fresh
+    if (frozen) record(next);
     setAgitationOverride(next);
   };
   return (
@@ -793,7 +889,7 @@ export const Timer: React.FC<TimerProps> = ({
       whileDrag={reduceMotion ? undefined : { scale: 0.995 }}
       onDragEnd={(_event, info) => {
         if (info.offset.x < -90) {
-          skipPhase();
+          if (frozen && nextPhase && !pending && !overrun) setPrompt('skip');
         }
       }}
       onPanEnd={(_event, info) => {
@@ -820,6 +916,26 @@ export const Timer: React.FC<TimerProps> = ({
           : undefined
       }
     >
+      {pending ? (
+        <RunDialog>
+          {failed ? <>
+            <p role="alert">Run could not be saved.{warning && ' Recovery is unavailable.'}</p>
+            <button className="utilitarian-button" onClick={() => void finish(pending.status)}>Retry</button>
+          </> : 'Saving run…'}
+        </RunDialog>
+      ) : prompt ? (
+        <RunDialog close={() => setPrompt(null)}>
+          <p>{currentPhase.name} · {formatTime(timeLeft)} {isActive && '· running'}</p>
+          <button className="utilitarian-button" onClick={() => setPrompt(null)}>Continue</button>
+          {isActive && <button className="utilitarian-button" onClick={toggleTimer}>Pause</button>}
+          {prompt === 'exit' ? <>
+            <button disabled={saving} className="utilitarian-button" onClick={() => void saveAndLeave()}>Save and leave</button>
+            <button disabled={saving} className="utilitarian-button" onClick={() => void finish(hasProgressRef.current || elapsedSeconds() > 0 ? 'partial' : 'aborted')}>End run</button>
+          </> : <button className="utilitarian-button" onClick={prompt === 'skip' ? skipPhase : resetTimer}>
+            Confirm {prompt}
+          </button>}
+        </RunDialog>
+      ) : null}
       <AnimatePresence>
         {flashVisible ? (
           settings.agitationFlashMode === 'border' ? (
@@ -855,7 +971,7 @@ export const Timer: React.FC<TimerProps> = ({
           isImmersiveMode && "flex-1 justify-center"
         )}
       >
-        <div className="text-center space-y-1">
+        <div aria-live="polite" className="text-center space-y-1">
           <p className="mono-label">
             {countdown !== null ? 'Starting in' : `Phase ${currentPhaseIndex + 1}/${phases.length}`}
           </p>
@@ -871,7 +987,7 @@ export const Timer: React.FC<TimerProps> = ({
 
         {/* Portrait-only Start/Pause — sits above the countdown so it's always in thumb reach */}
         <button
-          onClick={toggleTimer}
+          disabled={(!frozen && needsSelection) || !!pending || saving || !!overrun} onClick={toggleTimer}
           className={cn(
             "press-feedback landscape:hidden w-full py-5 font-bold uppercase tracking-[0.2em] text-base transition-all flex items-center justify-center gap-3",
             countdown !== null
@@ -942,13 +1058,19 @@ export const Timer: React.FC<TimerProps> = ({
                   "text-[clamp(4.8rem,24vw,8.6rem)] md:text-[clamp(5.8rem,18vw,10rem)] landscape:text-[clamp(4rem,18vh,8rem)]",
                   isAgitating ? "text-accent-red red-glow-strong" : "text-white"
                 )}
-                aria-live="polite"
+                role="timer"
               >
                 {formatTime(timeLeft)}
               </motion.div>
             )}
           </AnimatePresence>
 
+          {overrun != null && <div className="text-center">
+            <p>Over by {formatTime(Math.max(0, Math.floor((now - overrun) / 1000)))}</p>
+            <button className="utilitarian-button" onClick={advance}>Acknowledge and {nextPhase ? 'advance to ' + nextPhase.name : 'finish'}</button>
+          </div>}
+          {warning && <p role="alert" className="text-xs">Recovery unavailable. Keep this timer open.</p>}
+          {nextCue !== null && <p className="mono-label">Agitate in {formatTime(nextCue)}</p>}
           {compensationAddedSeconds > 0 && currentPhase?.name.toLowerCase() === 'developer' && countdown === null && (
             <p className="font-mono text-[10px] uppercase tracking-widest text-ui-gray -mt-2 mb-1">
               +{formatTime(compensationAddedSeconds)} reuse comp.
@@ -971,7 +1093,7 @@ export const Timer: React.FC<TimerProps> = ({
               : 'Last phase'}
           </p>
 
-          {wakeLockUnavailable && isActive ? (
+          {(wakeLockUnavailable || !('wakeLock' in navigator)) && isActive ? (
             <p className="mt-1 font-mono text-[10px] uppercase tracking-widest text-ui-gray/80">
               Screen may sleep — keep your display awake
             </p>
@@ -1004,11 +1126,21 @@ export const Timer: React.FC<TimerProps> = ({
           </button>
         )}
 
+        <div className="text-xs text-ui-gray text-center">
+          {isMuted ? 'Muted' : noAudio ? 'Audio unavailable' : tested ? 'Test sent · check both tones' : 'Audio unconfirmed'}
+          {!frozen && !isMuted && !noAudio && <button className="utilitarian-button ml-2" onClick={() => {
+            primeAudio();
+            playBeep(440, 0.2);
+            clearTimeout(testCue.current);
+            testCue.current = window.setTimeout(() => playBeep(880, 0.5), 400);
+            setTested(true);
+          }}>Test cues</button>}
+        </div>
         {/* Controls */}
         <div className="timer-controls flex flex-col gap-2">
           {/* Landscape-only Start button */}
           <button
-            onClick={toggleTimer}
+            disabled={(!frozen && needsSelection) || !!pending || saving || !!overrun} onClick={toggleTimer}
             className={cn(
               "press-feedback w-full py-3 font-bold uppercase tracking-[0.2em] text-sm transition-all hidden landscape:flex items-center justify-center gap-2",
               countdown !== null
@@ -1031,14 +1163,16 @@ export const Timer: React.FC<TimerProps> = ({
               {isMuted ? <BellOff size={16} /> : <Bell size={16} />}
             </button>
             <button
-              onClick={resetTimer}
+              disabled={!frozen || !!pending || !!overrun}
+              onClick={() => setPrompt('reset')}
               className="utilitarian-button flex h-12 w-12 min-w-0 items-center justify-center px-0 py-0"
               aria-label="Reset current phase"
             >
               <RotateCcw size={16} />
             </button>
             <button
-              onClick={skipPhase}
+              disabled={!frozen || !nextPhase || !!pending || !!overrun}
+              onClick={() => setPrompt('skip')}
               className="utilitarian-button flex h-12 w-12 min-w-0 items-center justify-center px-0 py-0"
               aria-label="Skip current phase"
             >

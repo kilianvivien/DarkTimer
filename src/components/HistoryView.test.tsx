@@ -112,3 +112,38 @@ describe('HistoryView', () => {
     expect(onRunAgain).toHaveBeenCalledWith(sessions[0].recipe);
   });
 });
+
+it('filters 500 long-name sessions and separates repeat from recalculation', async () => {
+  const user = userEvent.setup();
+  const onRunAgain = vi.fn();
+  const run = { timerPhases: [{ name: 'Developer', duration: 660 }], compensationAddedSeconds: 60, outcomes: [] };
+  const rows = Array.from({ length: 500 }, (_, i) => ({
+    ...sessions[0], id: String(i), run,
+    recipe: { ...sessions[0].recipe, phases: [{ name: 'Developer', duration: 600 }],
+      film: 'Long'.repeat(30) + i, developer: 'Test' },
+  }));
+  render(<HistoryView sessions={rows} onRunAgain={onRunAgain} />);
+  await user.type(screen.getByLabelText('Filter by film'), '499');
+  await user.type(screen.getByLabelText('Filter by developer'), 'z');
+  expect(screen.getByText('No matching sessions')).toBeInTheDocument();
+  await user.clear(screen.getByLabelText('Filter by developer'));
+  await user.click(screen.getByRole('button', { name: /499/ }));
+  expect(screen.getByText('10:00 → 11:00')).toBeInTheDocument();
+  await user.click(screen.getByText('Repeat these times'));
+  expect(onRunAgain).toHaveBeenCalledWith(rows[499].recipe, run);
+  await user.click(screen.getByText('Recalculate from recipe'));
+  expect(onRunAgain).toHaveBeenLastCalledWith(rows[499].recipe);
+});
+
+it('keeps unsaved notes and retries a failed write', async () => {
+  const user = userEvent.setup();
+  const update = vi.fn().mockRejectedValueOnce(new Error('quota')).mockResolvedValue(undefined);
+  render(<HistoryView sessions={sessions} onUpdateLog={update} />);
+  await user.click(screen.getByRole('button', { name: /tri-x 400/i }));
+  await user.type(screen.getByLabelText('Roll Notes'), 'Print');
+  expect(screen.getByText('Unsaved edits')).toBeInTheDocument();
+  await user.tab();
+  await user.click(await screen.findByText('Retry'));
+  expect(update).toHaveBeenLastCalledWith(sessions[0].id, { logNotes: 'Print' });
+  expect(update).toHaveBeenCalledTimes(2);
+});

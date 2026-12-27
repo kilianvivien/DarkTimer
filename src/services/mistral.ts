@@ -168,6 +168,7 @@ export async function getMistralDevTimes(
   tempC: number,
   dilution: string,
   processMode: ProcessMode,
+  singleAttempt = false,
 ): Promise<DevResponse> {
   const instructions = buildRecipeLookupSystemPrompt();
   const userPrompt = buildRecipeLookupUserPrompt({ film, developer, iso, tempC, dilution, processMode });
@@ -215,6 +216,7 @@ export async function getMistralDevTimes(
       } catch (error) {
         const normalizedError = toAIRecipeError(error, 'mistral', 'invalid_response');
 
+        if (singleAttempt) throw normalizedError;
         if (useWebSearch && normalizedError.code === 'bad_request') {
           if (isConnectorUnsupportedError(normalizedError)) {
             modelsWithoutWebSearch.add(model);

@@ -1,8 +1,14 @@
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
+import { webcrypto } from 'node:crypto';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { setOnlineStatus } from './utils';
+
+// jsdom in Vitest VM workers lacks SubtleCrypto. Use the real Node implementation.
+if (!globalThis.crypto?.subtle) {
+  Object.defineProperty(globalThis, 'crypto', { configurable: true, value: webcrypto });
+}
 
 class NotificationMock {
   static permission: NotificationPermission = 'default';

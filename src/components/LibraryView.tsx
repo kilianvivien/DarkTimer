@@ -19,7 +19,7 @@ interface LibraryViewProps {
   onDelete: (id: string) => Promise<void>;
   onEdit: (preset: Preset) => void;
   onUpdateSessionLog?: (id: string, log: SessionLog) => Promise<void>;
-  onRunSessionAgain?: (recipe: DevRecipe) => void;
+  onRunSessionAgain?: (recipe: DevRecipe, schedule?: Session['run']) => void;
   onSaveSessionPreset?: (recipe: DevRecipe) => Promise<void>;
 }
 
