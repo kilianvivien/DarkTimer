@@ -18,7 +18,7 @@ Install the PWA for offline use. Live recipe requests are optional.
 
 <br />
 
-<img src=".github/assets/screenshots.png" alt="DarkTimer screenshots: the running timer, the AI assistant, and chemistry tracking" width="820" />
+<img src=".github/assets/screenshots.png" alt="DarkTimer screenshots: the running timer in the standard and safelight themes, the recipe library, and chemistry tracking" width="820" />
 
 </div>
 
@@ -38,6 +38,7 @@ Install the PWA for offline use. Live recipe requests are optional.
 
 DarkTimer runs any sequence of phases, such as Developer, Stop Bath, Fixer, Blix, and Wash.
 
+- **A dial per bath:** the ring empties as the bath runs, and marks around it show each agitation still to come
 - **Agitation** every 60 seconds, every 30 seconds, or stand, changeable mid-phase
 - **Cues you can tell apart in the dark:** a 440 Hz beep and a short double pulse for agitation, an 880 Hz beep and one long pulse for phase end
 - **Pre-start countdown** of 0, 5, or 10 seconds before each phase

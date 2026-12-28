@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Plus, Trash2, Play } from 'lucide-react';
+import { ENTER, SETTLE } from '../lib/motion';
+import { formatTime } from '../lib/utils';
 import {
   AgitationMode,
   DevPhase,
@@ -18,6 +21,8 @@ import {
   filterCatalogByProcessMode,
 } from '../services/searchCatalog';
 import type { Preset } from '../services/presetTypes';
+import { DurationInput } from './DurationInput';
+import { PhaseBar } from './PhaseBar';
 import { ProcessModeSwitch } from './ProcessModeSwitch';
 import { SearchableField } from './SearchableField';
 import { TemperatureInput } from './TemperatureInput';
@@ -36,6 +41,9 @@ interface ManualTimerFormProps {
 
 const AGITATION_OPTIONS: AgitationMode[] = ['every-60s', 'every-30s', 'stand'];
 const ISO_SELECT_OPTIONS = ISO_OPTIONS.map(String);
+
+let phaseKeyCount = 0;
+const createPhaseKey = () => `phase-${(phaseKeyCount += 1)}`;
 
 const createBwPhases = (s: UserSettings): DevPhase[] => [
   { name: 'Developer', duration: s.defaultBwDeveloper, agitationMode: 'every-60s' },
@@ -109,6 +117,9 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
   const [processMode, setProcessMode] = useState<ProcessMode>(() => initial.processMode);
   const [tempC, setTempC] = useState(() => initial.tempC);
   const [phases, setPhases] = useState<DevPhase[]>(() => initial.phases);
+  // Phases have no id of their own; stable keys keep add and remove animations
+  // on the right row.
+  const [phaseKeys, setPhaseKeys] = useState(() => initial.phases.map(() => createPhaseKey()));
   const [isSavingPreset, setIsSavingPreset] = useState(false);
   const filmOptions = useMemo(
     () => filterCatalogByProcessMode(FILM_STOCK_OPTIONS, processMode),
@@ -144,10 +155,12 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
 
   const addPhase = () => {
     setPhases([...phases, { name: 'New Phase', duration: 60, agitationMode: 'stand' }]);
+    setPhaseKeys([...phases.map((_, i) => phaseKeys[i] ?? createPhaseKey()), createPhaseKey()]);
   };
 
   const removePhase = (index: number) => {
     setPhases(phases.filter((_, i) => i !== index));
+    setPhaseKeys(phaseKeys.filter((_, i) => i !== index));
   };
 
   const updatePhase = (
@@ -179,23 +192,6 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
     setPhases(newPhases);
   };
 
-  const updatePhaseTime = (index: number, part: 'min' | 'sec', value: number) => {
-    const newPhases = [...phases];
-    const currentTotal = newPhases[index].duration;
-    const currentMin = Math.floor(currentTotal / 60);
-    const currentSec = currentTotal % 60;
-
-    let newTotal = 0;
-    if (part === 'min') {
-      newTotal = value * 60 + currentSec;
-    } else {
-      newTotal = currentMin * 60 + value;
-    }
-
-    newPhases[index] = { ...newPhases[index], duration: newTotal };
-    setPhases(newPhases);
-  };
-
   const buildRecipe = (): DevRecipe => ({
     film: film.trim() || 'Custom Film',
     developer: developer.trim() || 'Custom Dev',
@@ -220,37 +216,29 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
     onStart(buildRecipe());
   };
 
-  return (
-    <form onSubmit={handleSubmit} className="w-full max-w-2xl md:max-w-5xl space-y-8">
-      <div className="utilitarian-border bg-dark-panel p-5 md:p-6 space-y-4">
-        {isEditing ? (
-          <div className="flex flex-col gap-3 border-b border-dark-border pb-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 space-y-1">
-              <p className="mono-label text-accent-red">Editing preset</p>
-              <p className="text-sm text-ui-gray">Update the saved recipe, then overwrite it in your library.</p>
-            </div>
-            {onCancelEdit ? (
-              <button
-                type="button"
-                onClick={onCancelEdit}
-                className="utilitarian-button w-full shrink-0 whitespace-nowrap px-3 py-2 sm:w-auto sm:min-w-[6.5rem]"
-              >
-                Cancel
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        <div className="grid grid-cols-1 md:grid-cols-[1.7fr_0.8fr] gap-4 items-end">
-          <ProcessModeSwitch value={processMode} onChange={handleProcessModeChange} />
-          <div className="space-y-1">
-            <label className="mono-label">Temperature (°C)</label>
-            <TemperatureInput value={tempC} onChange={setTempC} />
-          </div>
-        </div>
-      </div>
+  const totalSeconds = phases.reduce((sum, phase) => sum + phase.duration, 0);
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="col-span-2 md:col-span-1 min-w-0">
+  const handleSave = async () => {
+    setIsSavingPreset(true);
+    try {
+      if (isEditing && editingPreset && onUpdatePreset) {
+        await onUpdatePreset(editingPreset.id, buildRecipe());
+      } else {
+        await onSavePreset(buildRecipe());
+      }
+    } finally {
+      setIsSavingPreset(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="w-full space-y-5 md:max-w-5xl xl:max-w-none"
+    >
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-6">
+      <section aria-label="Recipe" className="panel grid grid-cols-2 gap-4 p-4 md:p-5 lg:sticky lg:top-20 lg:z-30">
+        <div className="col-span-2">
           <SearchableField
             label="Film Stock"
             options={filmOptions}
@@ -265,7 +253,7 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
             }}
           />
         </div>
-        <div className="col-span-2 md:col-span-1 min-w-0">
+        <div className="col-span-2">
           <SearchableField
             label="Developer"
             options={developerOptions}
@@ -274,132 +262,113 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
             onChange={setDeveloper}
           />
         </div>
-        <div className="min-w-0">
-          <SearchableField
-            label="Dilution"
-            options={DILUTION_OPTIONS}
-            placeholder="e.g. 1+1"
-            value={dilution}
-            onChange={setDilution}
-          />
-        </div>
+        <SearchableField
+          label="Dilution"
+          options={DILUTION_OPTIONS}
+          placeholder="e.g. 1+1"
+          value={dilution}
+          onChange={setDilution}
+        />
         <ThemedSelectField
           label="ISO"
           options={ISO_SELECT_OPTIONS}
           value={String(iso)}
           onChange={(value) => setIso(Number(value))}
         />
-      </div>
+        <ProcessModeSwitch value={processMode} onChange={handleProcessModeChange} />
+        <div className="space-y-1.5">
+          <span className="field-label block">Temperature (°C)</span>
+          <TemperatureInput value={tempC} onChange={setTempC} />
+        </div>
+      </section>
 
-      <div className="space-y-4">
-        <div className="flex justify-between items-center">
-          <label className="mono-label">Phases</label>
-          <button
-            type="button"
-            onClick={addPhase}
-            className="text-[10px] font-mono uppercase tracking-widest text-accent-red hover:underline flex items-center space-x-1"
-          >
-            <Plus size={12} />
+      <section aria-label="Phases" className="min-w-0 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-xl font-bold tracking-tight">Baths</h2>
+          <button type="button" onClick={addPhase} className="btn btn-quiet -mr-2 text-accent-red">
+            <Plus size={18} />
             <span>Add Phase</span>
           </button>
         </div>
 
-        <div className="space-y-2">
-          {phases.map((phase, i) => {
-            const mins = Math.floor(phase.duration / 60);
-            const secs = phase.duration % 60;
-
-            return (
-              <div key={i} className="p-4 utilitarian-border bg-dark-panel space-y-3 md:space-y-0 md:flex md:flex-nowrap md:items-center md:gap-4">
-                {/* Top row: name + delete */}
-                <div className="flex items-center gap-2 md:contents">
-                  <div className="flex-1">
-                    <input
-                      type="text"
-                      value={phase.name}
-                      onChange={(e) => updatePhase(i, 'name', e.target.value)}
-                      className="mobile-form-control-inline bg-transparent border-b border-dark-border focus:border-white outline-none px-1 w-full font-mono"
-                    />
-                  </div>
+        <ol className="space-y-2">
+          <AnimatePresence mode="popLayout" initial={false}>
+            {phases.map((phase, i) => (
+              <motion.li
+                key={phaseKeys[i] ?? i}
+                layout="position"
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.14 } }}
+                transition={{ ...ENTER, layout: SETTLE }}
+                className="panel grid grid-cols-2 items-end gap-x-3 gap-y-2 p-3 md:grid-cols-[minmax(0,1fr)_11rem_9.5rem_2.75rem] md:p-4"
+              >
+                <div className="col-span-2 flex items-center gap-2 md:contents">
+                  <input
+                    type="text"
+                    aria-label={`Phase ${i + 1} name`}
+                    value={phase.name}
+                    onChange={(e) => updatePhase(i, 'name', e.target.value)}
+                    className="mobile-form-control-inline min-h-11 w-full min-w-0 flex-1 rounded-md border-b border-transparent bg-transparent px-1 font-bold hover:border-dark-border focus:border-accent-red focus:outline-none"
+                  />
                   <button
                     type="button"
                     onClick={() => removePhase(i)}
-                    className="press-feedback text-ui-gray hover:text-accent-red p-1 md:order-last"
+                    className="icon-btn md:order-last"
                     aria-label={`Remove ${phase.name || 'phase'}`}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={18} />
                   </button>
                 </div>
-
-                {/* Bottom row on mobile: time + agitation */}
-                <div className="flex items-center gap-4 md:contents">
-                  <div className="flex items-center space-x-4">
-                    <div className="flex items-center space-x-1">
-                      <input
-                        type="number"
-                        value={mins}
-                        onChange={(e) => updatePhaseTime(i, 'min', parseInt(e.target.value) || 0)}
-                        className="mobile-form-control-inline bg-transparent border-b border-dark-border focus:border-white outline-none px-1 w-12 text-center font-mono"
-                        min="0"
-                      />
-                      <span className="text-[10px] font-mono text-ui-gray uppercase">m</span>
-                    </div>
-                    <div className="flex items-center space-x-1">
-                      <input
-                        type="number"
-                        value={secs}
-                        onChange={(e) => updatePhaseTime(i, 'sec', parseInt(e.target.value) || 0)}
-                        className="mobile-form-control-inline bg-transparent border-b border-dark-border focus:border-white outline-none px-1 w-12 text-center font-mono"
-                        min="0"
-                        max="59"
-                      />
-                      <span className="text-[10px] font-mono text-ui-gray uppercase">s</span>
-                    </div>
-                  </div>
-                  <div className="flex-1">
-                    <ThemedSelectField
-                      label="Agitation"
-                      options={AGITATION_OPTIONS}
-                      value={phase.agitationMode ?? 'stand'}
-                      getOptionLabel={(option) => getAgitationLabel(option as AgitationMode)}
-                      onChange={(value) => updatePhase(i, 'agitationMode', value as AgitationMode)}
-                    />
-                  </div>
+                <div className="space-y-1.5">
+                  <span className="field-label block">Time</span>
+                  <DurationInput
+                    label={phase.name || 'phase'}
+                    value={phase.duration}
+                    onChange={(seconds) => updatePhase(i, 'duration', seconds)}
+                  />
                 </div>
-              </div>
-            );
-          })}
-        </div>
+                <ThemedSelectField
+                  label="Agitation"
+                  options={AGITATION_OPTIONS}
+                  value={phase.agitationMode ?? 'stand'}
+                  getOptionLabel={(option) => getAgitationLabel(option as AgitationMode)}
+                  onChange={(value) => updatePhase(i, 'agitationMode', value as AgitationMode)}
+                />
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ol>
+
+      </section>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3">
-        <button
-          type="button"
-          disabled={isSavingPreset}
-          onClick={async () => {
-            setIsSavingPreset(true);
-            try {
-              if (isEditing && editingPreset && onUpdatePreset) {
-                await onUpdatePreset(editingPreset.id, buildRecipe());
-              } else {
-                await onSavePreset(buildRecipe());
-              }
-            } finally {
-              setIsSavingPreset(false);
-            }
-          }}
-          className="flex-1 utilitarian-button py-4 hover:bg-white hover:text-black disabled:opacity-60"
-        >
-          {isSavingPreset ? 'Saving…' : isEditing ? 'Update Preset' : 'Save to Library'}
-        </button>
-        <button
-          type="submit"
-          className="flex-[2] utilitarian-button bg-white text-black font-bold py-4 hover:bg-accent-red hover:text-white hover:border-accent-red flex items-center justify-center space-x-2"
-        >
-          <Play size={18} fill="currentColor" />
-          <span>Start Session</span>
-        </button>
-      </div>
+        {/* Stays above the bottom bar, so Start is always in thumb reach. */}
+        <div className="start-bar sticky bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+5.25rem)] z-20 space-y-3 rounded-2xl border border-dark-border bg-dark-panel p-3 md:bottom-4 md:p-4">
+          <PhaseBar phases={phases} />
+          <div className="flex items-center gap-2">
+            <p className="mr-auto pl-1">
+              <span className="display-nums block text-xl">{formatTime(totalSeconds)}</span>
+              <span className="block text-xs text-ui-gray">Total</span>
+            </p>
+            {isEditing && onCancelEdit ? (
+              <button type="button" onClick={onCancelEdit} className="btn btn-quiet min-h-12">Cancel</button>
+            ) : null}
+            <button
+              type="button"
+              disabled={isSavingPreset}
+              onClick={() => void handleSave()}
+              className="btn min-h-12"
+              aria-label={isSavingPreset ? undefined : isEditing ? 'Update preset' : 'Save to library'}
+            >
+              {isSavingPreset ? 'Saving…' : isEditing ? 'Update' : 'Save'}
+            </button>
+            <button type="submit" className="btn btn-primary min-h-12 sm:px-8" aria-label="Start session">
+              <Play size={18} fill="currentColor" />
+              <span>Start</span>
+            </button>
+          </div>
+        </div>
     </form>
   );
 };

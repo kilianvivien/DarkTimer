@@ -168,10 +168,10 @@ describe('FilmSearch', () => {
   it('renders searchable inputs with shared manual-form styling', () => {
     renderFilmSearch();
 
-    expect(screen.getByRole('combobox', { name: /film stock/i })).toHaveClass('utilitarian-input');
+    expect(screen.getByRole('combobox', { name: /film stock/i })).toHaveClass('input-field');
     expect(screen.getByRole('combobox', { name: /film stock/i })).toHaveClass('mobile-form-control-inline');
-    expect(screen.getByRole('combobox', { name: /^developer$/i })).toHaveClass('utilitarian-input');
-    expect(screen.getByRole('combobox', { name: /dilution/i })).toHaveClass('utilitarian-input');
+    expect(screen.getByRole('combobox', { name: /^developer$/i })).toHaveClass('input-field');
+    expect(screen.getByRole('combobox', { name: /dilution/i })).toHaveClass('input-field');
     expect(screen.getByRole('button', { name: /iso 400/i })).toHaveClass('mobile-form-control-compact');
     expect(screen.getByLabelText(/recipe search/i)).toHaveClass('md:max-w-5xl');
   });

@@ -17,15 +17,11 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <div className={cn('mx-auto w-full utilitarian-border bg-dark-panel p-8 text-center space-y-4', className)}>
-      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-dark-border bg-black/40">
-        <Icon size={24} className="text-ui-gray" />
-      </div>
-      <div className="space-y-2">
-        <p className="mono-label text-white">{title}</p>
-        <p className="text-sm text-ui-gray leading-relaxed">{subtitle}</p>
-      </div>
-      {action ? <div className="flex justify-center">{action}</div> : null}
+    <div className={cn('panel mx-auto w-full px-6 py-12 text-center', className)}>
+      <Icon size={32} strokeWidth={1.5} className="mx-auto text-accent-red" />
+      <p className="mt-4 text-lg font-bold">{title}</p>
+      <p className="mx-auto mt-1 max-w-sm leading-relaxed text-ui-gray">{subtitle}</p>
+      {action ? <div className="mt-6 flex justify-center">{action}</div> : null}
     </div>
   );
 }

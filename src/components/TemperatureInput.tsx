@@ -1,4 +1,5 @@
 import React from 'react';
+import { Minus, Plus } from 'lucide-react';
 
 interface TemperatureInputProps {
   value: number;
@@ -11,29 +12,20 @@ export const TemperatureInput: React.FC<TemperatureInputProps> = ({ value, onCha
   const increment = () => onChange(Math.round((value + step) * 10) / 10);
 
   return (
-    <div className="flex border border-dark-border focus-within:border-accent-red transition-all">
-      <button
-        type="button"
-        onClick={decrement}
-        className="press-feedback px-3 text-ui-gray hover:text-white hover:bg-[#111] transition-colors font-mono text-base border-r border-dark-border"
-        aria-label="Decrease temperature"
-      >
-        −
+    <div className="flex h-12 items-center justify-between rounded-xl border border-dark-border bg-dark-bg focus-within:border-accent-red">
+      <button type="button" onClick={decrement} className="icon-btn" aria-label="Decrease temperature">
+        <Minus size={16} />
       </button>
       <input
         type="number"
+        aria-label="Temperature in °C"
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
-        className="mobile-form-control-inline bg-transparent px-3 py-2 focus:outline-none font-mono text-center flex-1 min-w-0 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+        className="mobile-form-control-inline nums min-w-0 flex-1 rounded-md bg-transparent py-2 text-center font-semibold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         step={step}
       />
-      <button
-        type="button"
-        onClick={increment}
-        className="press-feedback px-3 text-ui-gray hover:text-white hover:bg-[#111] transition-colors font-mono text-base border-l border-dark-border"
-        aria-label="Increase temperature"
-      >
-        +
+      <button type="button" onClick={increment} className="icon-btn" aria-label="Increase temperature">
+        <Plus size={16} />
       </button>
     </div>
   );

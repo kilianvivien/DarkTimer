@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
-import { formatTime } from '../lib/utils';
+import { AnimatePresence, motion } from 'motion/react';
+import { ChevronDown } from 'lucide-react';
+import { reveal } from '../lib/motion';
+import { cn, formatTime } from '../lib/utils';
+import { Segmented } from './Segmented';
 import type { StoredChem } from '../services/chemTypes';
 
 export type CompensationMode = 'off' | 'custom' | 'chems';
@@ -17,6 +20,12 @@ interface DeveloperCompensationInputProps {
   onCustomPercentChange: (value: number) => void;
   onPerRollPercentChange: (value: number) => void;
 }
+
+const MODES: { value: CompensationMode; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'custom', label: 'Custom' },
+  { value: 'chems', label: 'Auto' },
+];
 
 const QUICK_PERCENTS = [2, 5, 10, 15];
 
@@ -48,126 +57,101 @@ export const DeveloperCompensationInput: React.FC<DeveloperCompensationInputProp
   const isQuickPick = QUICK_PERCENTS.includes(customPercent);
 
   return (
-    <div>
-      {/* Header row — always visible, tappable to expand/collapse */}
+    <div className="border-t border-dark-border pt-2">
       <button
         type="button"
         onClick={() => setIsOpen((v) => !v)}
-        className="w-full flex items-center justify-between py-0.5 group"
+        aria-expanded={isOpen}
+        className="press-feedback flex min-h-11 w-full items-center justify-between gap-3 text-left"
       >
-        <span className="mono-label group-hover:text-white transition-colors">Reuse Compensation</span>
-        <div className="flex items-center gap-2">
-          <span className={`font-mono text-[10px] uppercase tracking-widest ${isActive ? 'text-accent-red' : 'text-ui-gray'}`}>
-            {summary}
-          </span>
-          {isOpen
-            ? <ChevronUp size={11} className="text-ui-gray" />
-            : <ChevronDown size={11} className="text-ui-gray" />
-          }
-        </div>
+        <span className="font-semibold">Reuse compensation</span>
+        <span className="flex items-center gap-2 text-sm">
+          <span className={cn('nums font-medium', isActive ? 'text-accent-red' : 'text-ui-gray')}>{summary}</span>
+          <ChevronDown size={18} className={cn('text-ui-gray transition-transform duration-300', isOpen && 'rotate-180')} />
+        </span>
       </button>
 
-      {/* Expanded controls */}
-      {isOpen && (
-        <div className="mt-2 space-y-2">
-          {/* Mode toggle */}
-          <div className="flex gap-1">
-            {(['off', 'custom', 'chems'] as CompensationMode[]).map((value) => {
-              const label = value === 'off' ? 'Off' : value === 'custom' ? 'Custom' : 'Auto';
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => onModeChange(value)}
-                  className={
-                    mode === value
-                      ? 'flex-1 border border-white bg-white text-black font-mono text-[10px] uppercase tracking-widest py-1.5 px-1 transition-colors'
-                      : 'flex-1 utilitarian-button font-mono text-[10px] uppercase tracking-widest py-1.5 px-1'
-                  }
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+      <AnimatePresence initial={false}>
+        {isOpen ? (
+          <motion.div {...reveal}>
+            <div className="space-y-3 pt-2">
+              <Segmented label="Compensation mode" options={MODES} value={mode} onChange={onModeChange} />
 
-          {/* Custom mode — quick-picks + inline editable input in one row */}
-          {mode === 'custom' && (
-            <div className="flex gap-1 items-stretch">
-              {QUICK_PERCENTS.map((pct) => (
-                <button
-                  key={pct}
-                  type="button"
-                  onClick={() => onCustomPercentChange(pct)}
-                  className={
-                    customPercent === pct
-                      ? 'flex-1 border border-white bg-white text-black font-mono text-[10px] uppercase tracking-widest py-1.5 transition-colors'
-                      : 'flex-1 utilitarian-button font-mono text-[10px] uppercase tracking-widest py-1.5'
-                  }
-                >
-                  {pct}%
-                </button>
-              ))}
-              {/* Inline custom input — acts as a 5th chip */}
-              <div className={`flex items-center border ${!isQuickPick && customPercent > 0 ? 'border-white bg-white' : 'border-dark-border'} px-2`}>
-                <input
-                  type="number"
-                  value={customPercent === 0 || isQuickPick ? '' : customPercent}
-                  onChange={(e) => {
-                    const v = parseInt(e.target.value, 10);
-                    onCustomPercentChange(Number.isFinite(v) && v >= 0 ? v : 0);
-                  }}
-                  onFocus={(e) => e.target.select()}
-                  placeholder="…"
-                  min={0}
-                  max={100}
-                  className={`bg-transparent outline-none font-mono text-[10px] w-7 text-center ${!isQuickPick && customPercent > 0 ? 'text-black' : 'text-ui-gray'}`}
-                />
-                <span className={`font-mono text-[10px] ${!isQuickPick && customPercent > 0 ? 'text-black' : 'text-ui-gray'}`}>%</span>
-              </div>
-            </div>
-          )}
-
-          {/* Chems mode */}
-          {mode === 'chems' && (
-            matchedChem ? (
-              <div className="space-y-2">
-                {/* Chem info row */}
-                <div className="border border-dark-border bg-dark-bg px-4 py-3 flex items-center justify-between">
-                  <span className="font-mono text-sm text-white">{matchedChem.name}</span>
-                  <span className="font-mono text-sm text-ui-gray">{matchedChem.rollCount} rolls</span>
-                </div>
-                {/* Per-roll input row */}
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 flex items-center border border-dark-border bg-dark-bg px-4 py-3">
+              {mode === 'custom' ? (
+                <div className="flex items-stretch gap-1.5">
+                  {QUICK_PERCENTS.map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      aria-pressed={customPercent === pct}
+                      onClick={() => onCustomPercentChange(pct)}
+                      className={cn('btn nums min-w-0 flex-1 px-1', customPercent === pct && 'border-accent-red text-accent-red')}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                  <label
+                    className={cn(
+                      'flex min-w-0 flex-1 items-center justify-center rounded-xl border bg-dark-bg px-1 focus-within:border-accent-red',
+                      !isQuickPick && customPercent > 0 ? 'border-accent-red text-accent-red' : 'border-dark-border text-ui-gray',
+                    )}
+                  >
                     <input
                       type="number"
-                      value={perRollPercent}
+                      aria-label="Custom percentage"
+                      value={customPercent === 0 || isQuickPick ? '' : customPercent}
                       onChange={(e) => {
-                        const v = parseFloat(e.target.value);
-                        onPerRollPercentChange(Number.isFinite(v) && v >= 0 ? v : 0);
+                        const v = parseInt(e.target.value, 10);
+                        onCustomPercentChange(Number.isFinite(v) && v >= 0 ? v : 0);
                       }}
                       onFocus={(e) => e.target.select()}
+                      placeholder="…"
                       min={0}
                       max={100}
-                      step={0.5}
-                      className="bg-transparent outline-none font-mono text-sm text-white w-12 text-center"
+                      className="nums w-8 bg-transparent text-center text-sm font-semibold outline-none [appearance:textfield]"
                     />
-                    <span className="font-mono text-sm text-ui-gray ml-1">% per roll</span>
-                  </div>
-                  <div className="border border-dark-border bg-dark-bg px-4 py-3 shrink-0">
-                    <span className="font-mono text-sm text-white">= {totalPercent.toFixed(0)}%</span>
-                  </div>
+                    <span className="text-sm">%</span>
+                  </label>
                 </div>
-              </div>
-            ) : (
-              <p className="font-mono text-[10px] uppercase tracking-widest text-ui-gray">
-                No chem found for &ldquo;{developerName}&rdquo; — add one in Chems or use Custom.
-              </p>
-            )
-          )}
-        </div>
-      )}
+              ) : null}
+
+              {mode === 'chems' ? (
+                matchedChem ? (
+                  <div className="space-y-2">
+                    <p className="flex justify-between gap-3 text-sm">
+                      <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{matchedChem.name}</span>
+                      <span className="nums shrink-0 text-ui-gray">{matchedChem.rollCount} rolls</span>
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <label className="input-field flex flex-1 items-center gap-1">
+                        <input
+                          type="number"
+                          value={perRollPercent}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value);
+                            onPerRollPercentChange(Number.isFinite(v) && v >= 0 ? v : 0);
+                          }}
+                          onFocus={(e) => e.target.select()}
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          className="nums w-12 bg-transparent text-center outline-none"
+                        />
+                        <span className="text-sm text-ui-gray">% per roll</span>
+                      </label>
+                      <span className="nums shrink-0 font-semibold">= {totalPercent.toFixed(0)}%</span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm leading-relaxed text-ui-gray">
+                    No chem found for &ldquo;{developerName}&rdquo;. Add one in Chems or use Custom.
+                  </p>
+                )
+              ) : null}
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 };

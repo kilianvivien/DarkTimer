@@ -1,5 +1,6 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 import type { SearchableOption } from '../services/searchCatalog';
 
@@ -70,8 +71,8 @@ export const SearchableField: React.FC<SearchableFieldProps> = ({
   };
 
   return (
-    <div ref={containerRef} className="space-y-1 min-w-0">
-      <label htmlFor={fieldId} className="mono-label">
+    <div ref={containerRef} className="min-w-0 space-y-1.5">
+      <label htmlFor={fieldId} className="field-label block">
         {label}
       </label>
       <div className="relative">
@@ -116,7 +117,7 @@ export const SearchableField: React.FC<SearchableFieldProps> = ({
             }
           }}
           placeholder={placeholder}
-          className="utilitarian-input mobile-form-control-inline w-full pr-10"
+          className="input-field mobile-form-control-inline w-full pr-10"
           role="combobox"
           aria-autocomplete="list"
           aria-controls={listboxId}
@@ -128,11 +129,14 @@ export const SearchableField: React.FC<SearchableFieldProps> = ({
         </div>
 
         {isOpen ? (
-          <div
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
             id={listboxId}
             role="listbox"
             aria-label={`${label} suggestions`}
-            className="absolute z-20 mt-2 max-h-64 w-full overflow-y-auto border border-dark-border bg-dark-panel shadow-[0_12px_24px_rgba(0,0,0,0.35)]"
+            className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-xl border border-dark-border bg-dark-panel p-1 shadow-2xl shadow-black"
           >
             {filteredOptions.length > 0 ? (
               filteredOptions.map((option, index) => (
@@ -142,10 +146,10 @@ export const SearchableField: React.FC<SearchableFieldProps> = ({
                   role="option"
                   aria-selected={index === highlightedIndex}
                   className={cn(
-                    'flex w-full items-center justify-between px-4 py-3 text-left font-mono text-xs uppercase tracking-[0.14em] transition-colors',
+                    'flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
                     index === highlightedIndex
-                      ? 'bg-white text-black'
-                      : 'text-white hover:bg-[#111111]',
+                      ? 'bg-dark-raised text-white'
+                      : 'text-white hover:bg-dark-raised',
                   )}
                   onMouseEnter={() => setHighlightedIndex(index)}
                   onClick={() => selectOption(option)}
@@ -154,9 +158,9 @@ export const SearchableField: React.FC<SearchableFieldProps> = ({
                 </button>
               ))
             ) : (
-              <div className="px-4 py-3 text-xs text-ui-gray">{emptyLabel}</div>
+              <div className="px-4 py-3 text-sm text-ui-gray">{emptyLabel}</div>
             )}
-          </div>
+          </motion.div>
         ) : null}
       </div>
     </div>

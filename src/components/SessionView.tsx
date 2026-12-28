@@ -1,12 +1,14 @@
 import React from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Check, ChevronLeft } from 'lucide-react';
 import { DevRecipe, formatTemperature, getProcessLabel, type ActiveTimerSession, type Session } from '../services/recipe';
 import { Timer, type TimerSessionResult } from './Timer';
 import type { UserSettings } from '../services/userSettings';
 import { useStoredChems } from '../hooks/useStoredData';
 import { batchLabel, matchesDeveloper } from '../services/chemTypes';
 import { SessionLogEditor, type SessionLog } from './HistoryView';
-import { applyDeveloperCompensation, formatTime } from '../lib/utils';
+import { applyDeveloperCompensation, cn, formatTime } from '../lib/utils';
+import { ENTER, SETTLE } from '../lib/motion';
 import { DeveloperCompensationInput, type CompensationMode } from './DeveloperCompensationInput';
 
 interface SessionViewProps {
@@ -76,129 +78,135 @@ export const SessionView: React.FC<SessionViewProps> = ({
     setSaved(committed || session);
   };
 
+  const setupVisible = !locked || isComplete;
+
   return (
-    <div
-      data-testid="session-layout"
-      className="w-full flex flex-col gap-4 md:gap-5 xl:grid xl:grid-cols-[minmax(16rem,0.85fr)_minmax(0,2.15fr)] xl:items-start xl:gap-6"
-    >
+    <div className="flex w-full flex-col gap-4">
+      <button
+        type="button"
+        onClick={() => exitRef.current ? exitRef.current.exit() : onExit()}
+        className="btn btn-quiet -ml-3 self-start"
+      >
+        <ChevronLeft size={18} />
+        <span>Exit Session</span>
+      </button>
 
-      {/* Tablets use a compact metadata strip above the timer. True desktop
-          widths move the same content into a narrow supporting rail. */}
-      <div className="space-y-3 md:grid md:grid-cols-[auto_minmax(0,1fr)] md:items-stretch md:gap-3 md:space-y-0 xl:block xl:space-y-3">
-        <button
-          onClick={() => exitRef.current ? exitRef.current.exit() : onExit()}
-          className="flex items-center space-x-2 mono-label hover:text-white transition-colors md:min-w-40 md:justify-center md:border md:border-dark-border md:bg-dark-panel md:px-5 xl:min-w-0 xl:justify-start xl:border-0 xl:bg-transparent xl:px-0"
-        >
-          <ChevronLeft size={12} />
-          <span>Exit Session</span>
-        </button>
-
-        <div hidden={locked && !isComplete} className="bg-dark-panel p-4 md:px-5 utilitarian-border space-y-4">
-          {/* Always-visible compact row */}
-          <div className="flex justify-between items-center gap-4">
+      <div
+        data-testid="session-layout"
+        className={cn(
+          'flex flex-col gap-4 md:gap-5',
+          setupVisible && 'xl:grid xl:grid-cols-[minmax(18rem,0.9fr)_minmax(0,2fr)] xl:items-start',
+        )}
+      >
+        <div hidden={!setupVisible} className="panel space-y-5 p-4 md:p-5">
+          <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <h2 className="text-base md:text-xl font-bold text-white uppercase tracking-tight truncate">
-                {recipe.film}
-              </h2>
-              <p className="text-accent-red font-mono uppercase tracking-widest text-[10px]">
-                {recipe.developer} • {recipe.dilution} • ISO {recipe.iso}
-                <span className="text-ui-gray"> • {getProcessLabel(recipe.processMode)}</span>
+              <h2 className="text-2xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere]">{recipe.film}</h2>
+              <p className="mt-1 text-ui-gray [overflow-wrap:anywhere]">
+                {recipe.developer}{recipe.dilution !== 'N/A' ? ` ${recipe.dilution}` : ''}
+              </p>
+              <p className="nums mt-1 text-sm text-ui-gray">ISO {recipe.iso}, {getProcessLabel(recipe.processMode)}</p>
+            </div>
+            <p className="display-nums shrink-0 text-2xl">{formatTemperature(recipe.tempC)}</p>
+          </div>
+
+          {recipe.notes && recipe.notes !== 'Manual entry' ? (
+            <p className="text-sm leading-relaxed text-ui-gray [overflow-wrap:anywhere]">{recipe.notes}</p>
+          ) : null}
+          {recipe.source ? (
+            <p className="text-sm text-ui-gray [overflow-wrap:anywhere]">Source: {recipe.source}</p>
+          ) : null}
+
+          {!locked && !isComplete ? (
+            <>
+              {(matches.length > 0 || needsSelection) ? (
+                <label className="block space-y-1.5">
+                  <span className="field-label block">Developer batch</span>
+                  <select
+                    aria-label="Developer batch"
+                    className="input-field w-full"
+                    value={choice ?? '?'}
+                    onChange={(event) => setSelected(event.target.value)}
+                  >
+                    <option disabled value="?">Select a batch or continue untracked</option>
+                    {matches.map((chem) => <option key={chem.id} value={chem.id}>{batchLabel(chem)}</option>)}
+                    <option value="">Continue untracked</option>
+                  </select>
+                  <span className="block text-sm text-ui-gray">
+                    {matchedChem ? batchLabel(matchedChem) : needsSelection ? 'Choose a batch or continue untracked before starting.' : 'Untracked'}
+                  </span>
+                  {!settings.autoTrackChemRolls ? <span className="block text-sm text-ui-gray">Automatic counting off</span> : null}
+                </label>
+              ) : null}
+              {developerPhase ? (
+                <p className="nums text-sm font-medium">
+                  Developer · {formatTime(developerPhase.duration)} + {formatTime(effectiveCompensationAddedSeconds)} = {formatTime(developerPhase.duration + effectiveCompensationAddedSeconds)}
+                  {schedule && ' · compensation included'}
+                </p>
+              ) : null}
+            </>
+          ) : null}
+          {showCompensationControls ? (
+            <DeveloperCompensationInput
+              developerName={recipe.developer}
+              mode={compMode}
+              customPercent={customPercent}
+              perRollPercent={perRollPercent}
+              matchedChem={matchedChem}
+              totalPercent={totalPercent}
+              addedSeconds={addedSeconds}
+              onModeChange={setCompMode}
+              onCustomPercentChange={setCustomPercent}
+              onPerRollPercentChange={setPerRollPercent}
+            />
+          ) : null}
+        </div>
+
+        {isComplete ? (
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...ENTER, y: SETTLE }}
+            className="panel w-full space-y-6 p-5 md:p-8"
+          >
+            <div>
+              <motion.span
+                initial={{ scale: 0.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ ...SETTLE, delay: 0.12 }}
+                className="flex h-14 w-14 items-center justify-center rounded-full bg-accent-red text-black"
+              >
+                <Check size={28} strokeWidth={3} />
+              </motion.span>
+              <p className="mt-5 text-ui-gray">Session complete</p>
+              <h3 className="text-3xl font-bold tracking-tight md:text-4xl [overflow-wrap:anywhere]">{recipe.film} is done</h3>
+              <p className="mt-2 leading-relaxed text-ui-gray">
+                Saved in History. Rate your negatives now or come back later.
               </p>
             </div>
-            <div className="text-right shrink-0">
-              <p className="mono-label">Temp</p>
-              <p className="text-lg text-white font-bold font-mono">
-                {formatTemperature(recipe.tempC)}
-              </p>
+            {saved?.run?.trackingWarning && <p role="alert">{saved.run.trackingWarning}</p>}
+            {saved && onUpdateLog && <SessionLogEditor session={saved} onUpdateLog={async (id, log) => {
+              await onUpdateLog(id, log);
+              setSaved(current => current && { ...current, ...log });
+            }} />}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button type="button" onClick={onExit} className="btn btn-primary min-h-14 px-8 text-base">Done</button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLocked(false);
+                  setSelected(undefined);
+                  setCompMode('off');
+                  setSessionKey((current) => current + 1);
+                  setIsComplete(false);
+                }}
+                className="btn min-h-14 px-6 text-base"
+              >
+                Run Again
+              </button>
             </div>
-          </div>
-
-          {recipe.notes && <p className="text-sm text-ui-gray [overflow-wrap:anywhere]">{recipe.notes}</p>}
-          {recipe.source && (
-            <div className="pt-3 border-t border-dark-border [overflow-wrap:anywhere]">
-              <p className="mono-label mb-1">Source</p>
-              <p className="text-xs text-ui-gray font-mono">{recipe.source}</p>
-            </div>
-          )}
-
-          {!locked && !isComplete && <>
-            {(matches.length > 0 || needsSelection) && <label className="block space-y-2">
-              <span className="mono-label">Developer batch</span>
-              <select aria-label="Developer batch" className="utilitarian-input w-full" value={choice ?? '?'}
-                onChange={event => setSelected(event.target.value)}>
-                <option disabled value="?">Select a batch or continue untracked</option>
-                {matches.map(chem => <option key={chem.id} value={chem.id}>{batchLabel(chem)}</option>)}
-                <option value="">Continue untracked</option>
-              </select>
-              <p className="text-xs text-ui-gray">{matchedChem ? batchLabel(matchedChem) : needsSelection ? 'Choose a batch or continue untracked before starting.' : 'Untracked'}</p>
-              {!settings.autoTrackChemRolls && <p className="text-xs">Automatic counting off</p>}
-            </label>}
-            {developerPhase && <p className="text-sm font-mono">
-              Developer · {formatTime(developerPhase.duration)} + {formatTime(effectiveCompensationAddedSeconds)} = {formatTime(developerPhase.duration + effectiveCompensationAddedSeconds)}
-              {schedule && ' · compensation included'}
-            </p>}
-          </>}
-          {/* Compensation panel — only show before session starts */}
-          {showCompensationControls && (
-            <div className="pt-3 border-t border-dark-border">
-              <DeveloperCompensationInput
-                developerName={recipe.developer}
-                mode={compMode}
-                customPercent={customPercent}
-                perRollPercent={perRollPercent}
-                matchedChem={matchedChem}
-                totalPercent={totalPercent}
-                addedSeconds={addedSeconds}
-                onModeChange={setCompMode}
-                onCustomPercentChange={setCustomPercent}
-                onPerRollPercentChange={setPerRollPercent}
-              />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {isComplete ? (
-        <div className="w-full utilitarian-border bg-dark-panel p-6 md:p-8 space-y-5">
-          <div className="space-y-2">
-            <p className="mono-label text-accent-red">Session complete</p>
-            <h3 className="text-2xl md:text-3xl font-bold uppercase tracking-tight text-white">
-              {recipe.film} is done
-            </h3>
-            <p className="text-sm text-ui-gray leading-relaxed">
-              Saved in History. Rate your negatives now or come back later.
-            </p>
-          </div>
-          {saved?.run?.trackingWarning && <p role="alert">{saved.run.trackingWarning}</p>}
-          {saved && onUpdateLog && <SessionLogEditor session={saved} onUpdateLog={async (id, log) => {
-            await onUpdateLog(id, log);
-            setSaved(current => current && { ...current, ...log });
-          }} />}
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setLocked(false);
-                setSelected(undefined);
-                setCompMode('off');
-                setSessionKey((current) => current + 1);
-                setIsComplete(false);
-              }}
-              className="utilitarian-button bg-white text-black font-bold py-4 px-5 hover:bg-accent-red hover:text-white hover:border-accent-red"
-            >
-              Run Again
-            </button>
-            <button
-              type="button"
-              onClick={onExit}
-              className="utilitarian-button py-4 px-5"
-            >
-              Exit Session
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="w-full">
+          </motion.div>
+        ) : (
           <Timer
             key={sessionKey}
             exitRef={exitRef}
@@ -218,8 +226,8 @@ export const SessionView: React.FC<SessionViewProps> = ({
             onToggleTheme={onToggleTheme}
             settings={settings}
           />
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };

@@ -2,12 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { RotateCcw, SkipForward, Bell, BellOff, Minimize, Maximize, X, Play, Pause, Lamp } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { formatTime, cn } from '../lib/utils';
+import { ENTER, EXIT, SETTLE } from '../lib/motion';
+import { PhaseBar } from './PhaseBar';
+import { Segmented } from './Segmented';
+import { TimerDial } from './TimerDial';
 import {
   type ActiveTimerSession,
   AgitationMode,
   DevPhase,
   getAgitationDescription,
-  getAgitationLabel,
   getAgitationInterval,
   type SessionStatus,
   type PhaseOutcome,
@@ -45,6 +48,12 @@ interface TimerProps {
   settings: UserSettings;
 }
 
+const AGITATION_CHOICES: { value: AgitationMode; label: string }[] = [
+  { value: 'every-60s', label: '1 min' },
+  { value: 'every-30s', label: '30 sec' },
+  { value: 'stand', label: 'Stand' },
+];
+
 function RunDialog({ children, close }: { children: React.ReactNode; close?: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -56,8 +65,8 @@ function RunDialog({ children, close }: { children: React.ReactNode; close?: () 
   return <dialog ref={ref} aria-label="Run controls" onCancel={event => {
     event.preventDefault();
     close?.();
-  }} className="m-auto w-80 max-w-[94vw] bg-dark-panel text-white p-5 utilitarian-border backdrop:bg-black/70">
-    <div className="grid gap-3 text-center">{children}</div>
+  }} className="run-dialog m-auto w-88 max-w-[94vw] rounded-3xl bg-dark-panel p-5 text-white">
+    <div className="grid gap-2">{children}</div>
   </dialog>;
 }
 
@@ -865,28 +874,53 @@ export const Timer: React.FC<TimerProps> = ({
 
   const currentPhase = phases[currentPhaseIndex];
   const nextPhase = phases[currentPhaseIndex + 1] ?? null;
-  const progress = currentPhase && currentPhase.duration > 0 ? (timeLeft / currentPhase.duration) * 100 : 0;
   const effectiveAgitationMode = agitationOverride ?? currentPhase?.agitationMode ?? null;
   const agitationDetails = getAgitationDescription(effectiveAgitationMode);
 
   const nextCue = nextAgitation(currentPhase?.duration ?? 0, timeLeft, getAgitationInterval(effectiveAgitationMode));
   const noAudio = audioFailed || !(window.AudioContext || 'webkitAudioContext' in window);
-  const AGITATION_CYCLE: AgitationMode[] = ['every-60s', 'every-30s', 'stand'];
-  const cycleAgitation = () => {
-    const current = effectiveAgitationMode ?? 'stand';
-    const idx = AGITATION_CYCLE.indexOf(current);
-    const next = AGITATION_CYCLE[(idx + 1) % AGITATION_CYCLE.length];
+  const changeAgitation = (next: AgitationMode) => {
+    if (next === (effectiveAgitationMode ?? 'stand')) return;
     lastAgitationCueRef.current = null; // reset so next cycle fires fresh
     if (frozen) record(next);
     setAgitationOverride(next);
   };
+  const isCountingDown = countdown !== null;
+  const phaseElapsed = currentPhase && currentPhase.duration > 0 ? 1 - timeLeft / currentPhase.duration : 0;
+  const isSafelight = settings.theme === 'safelight';
+  const audioStatus = isMuted
+    ? 'Sound is muted'
+    : noAudio
+      ? 'Audio unavailable. Watch the screen for cues.'
+      : frozen
+        ? null
+        : tested ? 'Test sent. Did you hear both tones?' : 'Check that you can hear the cues.';
+  const iconButton = (
+    label: string,
+    text: string,
+    icon: React.ReactNode,
+    props: React.ButtonHTMLAttributes<HTMLButtonElement>,
+  ) => (
+    <button
+      type="button"
+      {...props}
+      className={cn(
+        'press-feedback flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-xl text-ui-gray hover:text-white disabled:opacity-35',
+        props.className,
+      )}
+      aria-label={label}
+    >
+      {icon}
+      <span className="timer-icon-label text-xs font-medium leading-none">{text}</span>
+    </button>
+  );
+
   return (
     <motion.div
       ref={containerRef}
       drag="x"
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.14}
-      whileDrag={reduceMotion ? undefined : { scale: 0.995 }}
       onDragEnd={(_event, info) => {
         if (info.offset.x < -90) {
           if (frozen && nextPhase && !pending && !overrun) setPrompt('skip');
@@ -902,16 +936,20 @@ export const Timer: React.FC<TimerProps> = ({
           void exitFullscreen();
         }
       }}
+      data-immersive={isImmersiveMode}
       className={cn(
-        "timer-shell relative overflow-hidden flex flex-col landscape:flex-row bg-dark-panel utilitarian-border w-full transition-colors duration-500 shadow-[0_0_0_1px_rgba(255,255,255,0.02)]",
-        isImmersiveMode && "fixed inset-0 z-[70] h-[100dvh] w-screen max-w-none justify-between border-0 bg-dark-bg shadow-none",
-        isAgitating ? "border-accent-red" : "border-dark-border"
+        'timer-shell relative flex w-full flex-col landscape:flex-row',
+        isImmersiveMode
+          ? 'fixed inset-0 z-[70] h-[100dvh] w-screen max-w-none bg-dark-bg'
+          : 'panel overflow-hidden',
       )}
       style={
         isImmersiveMode
           ? {
               paddingTop: 'env(safe-area-inset-top)',
               paddingBottom: 'env(safe-area-inset-bottom)',
+              paddingLeft: 'env(safe-area-inset-left)',
+              paddingRight: 'env(safe-area-inset-right)',
             }
           : undefined
       }
@@ -919,145 +957,117 @@ export const Timer: React.FC<TimerProps> = ({
       {pending ? (
         <RunDialog>
           {failed ? <>
-            <p role="alert">Run could not be saved.{warning && ' Recovery is unavailable.'}</p>
-            <button className="utilitarian-button" onClick={() => void finish(pending.status)}>Retry</button>
-          </> : 'Saving run…'}
+            <p role="alert" className="pb-2 font-semibold">Run could not be saved.{warning && ' Recovery is unavailable.'}</p>
+            <button className="btn btn-primary min-h-14 text-base" onClick={() => void finish(pending.status)}>Retry</button>
+          </> : <p className="text-center font-semibold">Saving run…</p>}
         </RunDialog>
       ) : prompt ? (
         <RunDialog close={() => setPrompt(null)}>
-          <p>{currentPhase.name} · {formatTime(timeLeft)} {isActive && '· running'}</p>
-          <button className="utilitarian-button" onClick={() => setPrompt(null)}>Continue</button>
-          {isActive && <button className="utilitarian-button" onClick={toggleTimer}>Pause</button>}
+          <p className="nums pb-2 text-lg font-bold">{currentPhase.name} · {formatTime(timeLeft)} {isActive && '· running'}</p>
+          <button className="btn btn-primary min-h-14 text-base" onClick={() => setPrompt(null)}>Continue</button>
+          {isActive && <button className="btn min-h-12" onClick={toggleTimer}>Pause</button>}
           {prompt === 'exit' ? <>
-            <button disabled={saving} className="utilitarian-button" onClick={() => void saveAndLeave()}>Save and leave</button>
-            <button disabled={saving} className="utilitarian-button" onClick={() => void finish(hasProgressRef.current || elapsedSeconds() > 0 ? 'partial' : 'aborted')}>End run</button>
-          </> : <button className="utilitarian-button" onClick={prompt === 'skip' ? skipPhase : resetTimer}>
+            <button disabled={saving} className="btn min-h-12" onClick={() => void saveAndLeave()}>Save and leave</button>
+            <button disabled={saving} className="btn btn-danger min-h-12" onClick={() => void finish(hasProgressRef.current || elapsedSeconds() > 0 ? 'partial' : 'aborted')}>End run</button>
+          </> : <button className="btn btn-danger min-h-12" onClick={prompt === 'skip' ? skipPhase : resetTimer}>
             Confirm {prompt}
           </button>}
         </RunDialog>
       ) : null}
       <AnimatePresence>
         {flashVisible ? (
-          settings.agitationFlashMode === 'border' ? (
-            // Reduced-flash variant for photosensitive users: a border pulse
-            // instead of lighting up the whole screen.
-            <motion.div
-              key={flashKey}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: [0, 0.85, 0] }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: reduceMotion ? 0.18 : 0.5, ease: 'easeOut' }}
-              onAnimationComplete={() => setFlashVisible(false)}
-              className="pointer-events-none absolute inset-0 border-4 border-accent-red"
-            />
-          ) : (
-            <motion.div
-              key={flashKey}
-              initial={{ opacity: 0 }}
-              animate={reduceMotion ? { opacity: [0, 0.14, 0] } : { opacity: [0, 0.22, 0] }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: reduceMotion ? 0.18 : 0.5, ease: 'easeOut' }}
-              onAnimationComplete={() => setFlashVisible(false)}
-              className="pointer-events-none absolute inset-0 bg-accent-red"
-            />
-          )
+          <motion.div
+            key={flashKey}
+            initial={{ opacity: 0 }}
+            // The border variant spares photosensitive eyes a full-screen flash.
+            animate={{
+              opacity: settings.agitationFlashMode === 'border'
+                ? [0, 0.85, 0]
+                : reduceMotion ? [0, 0.14, 0] : [0, 0.22, 0],
+            }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0.18 : 0.6, times: [0, 0.2, 1], ease: 'easeOut' }}
+            onAnimationComplete={() => setFlashVisible(false)}
+            className={cn(
+              'pointer-events-none absolute inset-0',
+              settings.agitationFlashMode === 'border' ? 'border-4 border-accent-red' : 'bg-accent-red',
+            )}
+          />
         ) : null}
       </AnimatePresence>
 
-      {/* Left / main: phase header + time + progress */}
-      <div
-        className={cn(
-          "timer-main relative flex flex-col items-center landscape:justify-center landscape:flex-1 p-5 sm:p-6 md:p-8 xl:p-10 space-y-5 sm:space-y-6 landscape:space-y-4",
-          isImmersiveMode && "flex-1 justify-center"
-        )}
-      >
-        <div aria-live="polite" className="text-center space-y-1">
-          <p className="mono-label">
-            {countdown !== null ? 'Starting in' : `Phase ${currentPhaseIndex + 1}/${phases.length}`}
-          </p>
-          <motion.h1
-            key={countdown !== null ? '__countdown__' : currentPhase?.name}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="text-2xl font-bold text-white uppercase tracking-widest"
-          >
-            {countdown !== null ? currentPhase?.name : (currentPhase?.name || 'Ready')}
-          </motion.h1>
+      <div className="timer-main relative flex min-w-0 flex-1 flex-col items-center justify-center gap-4 p-4 md:p-6">
+        <div className={cn('flex w-full max-w-xl items-center gap-3', isImmersiveMode && 'timer-immersive-exit')}>
+          {isImmersiveMode ? (
+            <button
+              type="button"
+              onClick={() => void handleExitSession()}
+              className="icon-btn"
+              aria-label="Exit session"
+            >
+              <X size={22} />
+            </button>
+          ) : null}
+          <PhaseBar phases={phases} current={{ index: currentPhaseIndex, elapsed: phaseElapsed }} />
+          {isImmersiveMode ? (
+            <button
+              type="button"
+              onClick={() => void handleLeaveFullscreen()}
+              className="icon-btn"
+              aria-label="Leave fullscreen"
+            >
+              <Minimize size={20} />
+            </button>
+          ) : null}
         </div>
 
-        {/* Portrait-only Start/Pause — sits above the countdown so it's always in thumb reach */}
-        <button
-          disabled={(!frozen && needsSelection) || !!pending || saving || !!overrun} onClick={toggleTimer}
-          className={cn(
-            "press-feedback landscape:hidden w-full py-5 font-bold uppercase tracking-[0.2em] text-base transition-all flex items-center justify-center gap-3",
-            countdown !== null
-              ? "border border-dark-border text-ui-gray hover:text-white hover:border-white"
-              : isActive
-                ? "border border-white/20 bg-white/5 text-white hover:bg-white/10"
-                : "bg-white text-black hover:bg-accent-red hover:text-white hover:border-accent-red"
-          )}
+        <div aria-live="polite" className="text-center">
+          <p className="field-label nums">
+            {isCountingDown ? 'Starting in' : `Phase ${currentPhaseIndex + 1}/${phases.length}`}
+          </p>
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.h1
+              key={currentPhaseIndex}
+              initial={{ opacity: 0, x: 40 }}
+              animate={{ opacity: 1, x: 0, transition: SETTLE }}
+              exit={{ opacity: 0, x: -40, transition: EXIT }}
+              className="text-3xl font-bold leading-tight tracking-tight md:text-4xl"
+            >
+              {currentPhase?.name || 'Ready'}
+            </motion.h1>
+          </AnimatePresence>
+        </div>
+
+        <TimerDial
+          duration={currentPhase?.duration ?? 0}
+          timeLeft={timeLeft}
+          agitationInterval={getAgitationInterval(effectiveAgitationMode)}
+          isRunning={isActive}
+          isAgitating={isAgitating}
+          phaseKey={currentPhaseIndex}
         >
-          {countdown !== null ? (
-            <>
-              <X size={16} />
-              <span>Cancel</span>
-            </>
-          ) : isActive ? (
-            <>
-              <Pause size={16} fill="currentColor" />
-              <span>Pause</span>
-            </>
-          ) : (
-            <>
-              <Play size={16} fill="currentColor" />
-              <span>Start</span>
-            </>
-          )}
-        </button>
-
-        <div className="flex flex-col items-center justify-center w-full">
-          {/* Reserved row for "AGITATING" so it never overlaps the button above */}
-          <div className="h-5 flex items-center justify-center">
-            <AnimatePresence>
-              {isAgitating && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 1.2 }}
-                  className="text-accent-red font-mono text-[10px] uppercase tracking-[0.4em] font-bold"
-                >
-                  Agitating
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          <AnimatePresence mode="wait">
-            {countdown !== null ? (
+          <AnimatePresence mode="popLayout" initial={false}>
+            {isCountingDown ? (
               <motion.div
                 key={countdown}
-                initial={{ y: -16, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                exit={{ y: 16, opacity: 0 }}
-                transition={{ duration: 0.2, ease: 'easeOut' }}
+                initial={{ scale: 1.35, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1, transition: SETTLE }}
+                exit={{ scale: 0.7, opacity: 0, transition: EXIT }}
                 className={cn(
-                  "whitespace-nowrap font-mono font-bold tabular-nums py-3",
-                  "text-[clamp(4.8rem,24vw,8.6rem)] md:text-[clamp(5.8rem,18vw,10rem)] landscape:text-[clamp(4rem,18vh,8rem)]",
-                  countdown <= 3 ? "text-accent-red red-glow-strong" : "text-white"
+                  'timer-time display-nums whitespace-nowrap',
+                  countdown <= 3 ? 'text-accent-red' : 'text-white',
                 )}
               >
-                {countdown === 0 ? 'GO' : countdown}
+                {countdown === 0 ? 'Go' : countdown}
               </motion.div>
             ) : (
               <motion.div
                 key="timer"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className={cn(
-                  "whitespace-nowrap font-mono font-bold tabular-nums transition-colors duration-300 py-3",
-                  "text-[clamp(4.8rem,24vw,8.6rem)] md:text-[clamp(5.8rem,18vw,10rem)] landscape:text-[clamp(4rem,18vh,8rem)]",
-                  isAgitating ? "text-accent-red red-glow-strong" : "text-white"
-                )}
+                initial={{ opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1, transition: ENTER }}
+                exit={{ opacity: 0, transition: EXIT }}
+                className="timer-time display-nums whitespace-nowrap"
+                data-long={timeLeft >= 6000}
                 role="timer"
               >
                 {formatTime(timeLeft)}
@@ -1065,184 +1075,123 @@ export const Timer: React.FC<TimerProps> = ({
             )}
           </AnimatePresence>
 
-          {overrun != null && <div className="text-center">
-            <p>Over by {formatTime(Math.max(0, Math.floor((now - overrun) / 1000)))}</p>
-            <button className="utilitarian-button" onClick={advance}>Acknowledge and {nextPhase ? 'advance to ' + nextPhase.name : 'finish'}</button>
-          </div>}
-          {warning && <p role="alert" className="text-xs">Recovery unavailable. Keep this timer open.</p>}
-          {nextCue !== null && <p className="mono-label">Agitate in {formatTime(nextCue)}</p>}
-          {compensationAddedSeconds > 0 && currentPhase?.name.toLowerCase() === 'developer' && countdown === null && (
-            <p className="font-mono text-[10px] uppercase tracking-widest text-ui-gray -mt-2 mb-1">
-              +{formatTime(compensationAddedSeconds)} reuse comp.
-            </p>
-          )}
-
-          <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-dark-border">
-            <motion.div
-              className={cn("absolute top-0 left-0 h-full", isAgitating ? "bg-white" : "bg-accent-red")}
-              animate={{ width: countdown !== null ? '100%' : `${progress}%` }}
-              transition={{ duration: countdown !== null ? 10 : 1, ease: "linear" }}
-            />
+          {/* Fixed height, so the time never shifts as cues come and go. */}
+          <div className="nums mt-2 flex h-6 items-center font-semibold">
+            {isAgitating ? (
+              <span className="text-lg font-bold">Agitate now</span>
+            ) : nextCue !== null && !isCountingDown ? (
+              <span className="text-ui-gray">Agitate in {formatTime(nextCue)}</span>
+            ) : null}
           </div>
+        </TimerDial>
 
-          {/* Always-visible next-phase preview: pre-position the next chemical
-              without touching the screen. */}
-          <p className="mono-label tabular-nums mt-3">
+        {/* Two lines are reserved, so late notices do not push the dial. */}
+        <div className="nums min-h-12 space-y-1 text-center">
+          {overrun != null ? (
+            <p className="text-lg font-bold text-accent-red">Over by {formatTime(Math.max(0, Math.floor((now - overrun) / 1000)))}</p>
+          ) : null}
+          {compensationAddedSeconds > 0 && currentPhase?.name.toLowerCase() === 'developer' && !isCountingDown ? (
+            <p className="text-sm text-ui-gray">Includes +{formatTime(compensationAddedSeconds)} for developer reuse</p>
+          ) : null}
+          {/* Always visible, so the next chemical can be readied early. */}
+          <p className="font-medium text-ui-gray">
             {nextPhase
               ? `Next: ${nextPhase.name} ${formatTime(nextPhase.duration)}`
               : 'Last phase'}
           </p>
-
+          {warning && <p role="alert" className="text-sm">Recovery unavailable. Keep this timer open.</p>}
           {(wakeLockUnavailable || !('wakeLock' in navigator)) && isActive ? (
-            <p className="mt-1 font-mono text-[10px] uppercase tracking-widest text-ui-gray/80">
-              Screen may sleep — keep your display awake
-            </p>
+            <p className="text-sm text-ui-gray">Your screen may sleep. Keep the display awake.</p>
           ) : null}
         </div>
       </div>
 
-      {/* Right / sidebar: agitation + controls + upcoming */}
-      <div className="timer-sidebar relative flex flex-col landscape:justify-between landscape:w-56 xl:landscape:w-60 landscape:border-l landscape:border-dark-border p-4 sm:p-6 landscape:p-5 space-y-5 sm:space-y-6 landscape:space-y-4 border-t landscape:border-t-0 border-dark-border">
-
-        {currentPhase && (
+      <div
+        className={cn(
+          'timer-sidebar relative flex w-full flex-col gap-4 p-4 md:p-6 landscape:w-72 landscape:shrink-0 landscape:justify-center xl:landscape:w-80',
+          isImmersiveMode && 'mx-auto max-w-xl landscape:mx-0 xl:landscape:w-96',
+        )}
+      >
+        {overrun != null ? (
+          <button className="btn btn-primary min-h-16 w-full text-lg" onClick={advance}>
+            Acknowledge and {nextPhase ? 'advance to ' + nextPhase.name : 'finish'}
+          </button>
+        ) : (
           <button
-            type="button"
-            onClick={cycleAgitation}
+            disabled={(!frozen && needsSelection) || !!pending || saving}
+            onClick={toggleTimer}
             className={cn(
-              "timer-agitation",
-              "w-full text-left px-4 py-4 utilitarian-border transition-colors",
-              isAgitating ? "bg-accent-red/10 border-accent-red/50" : "bg-dark-bg border-dark-border"
+              'btn min-h-16 w-full text-lg font-bold',
+              // During setup on phones the recipe card pushes the dial down;
+              // pin Start to the thumb instead of below the fold.
+              !frozen && !isImmersiveMode && 'timer-start-pinned',
+              !isCountingDown && !isActive && 'btn-primary',
             )}
           >
-            <div className="flex items-center justify-between mb-1.5">
-              <p className="mono-label">Agitation</p>
-              <span className="font-mono text-xs uppercase tracking-wider text-ui-gray">
-                {getAgitationLabel(AGITATION_CYCLE[(AGITATION_CYCLE.indexOf(effectiveAgitationMode ?? 'stand') + 1) % AGITATION_CYCLE.length])} →
-              </span>
-            </div>
-            <p className="text-sm text-ui-gray italic leading-relaxed" role="alert">
-              {agitationDetails ?? 'Stand — no agitation.'}
-            </p>
+            {isCountingDown ? <><X size={20} /><span>Cancel</span></>
+              : isActive ? <><Pause size={20} fill="currentColor" /><span>Pause</span></>
+                : <><Play size={20} fill="currentColor" /><span>Start</span></>}
           </button>
         )}
 
-        <div className="text-xs text-ui-gray text-center">
-          {isMuted ? 'Muted' : noAudio ? 'Audio unavailable' : tested ? 'Test sent · check both tones' : 'Audio unconfirmed'}
-          {!frozen && !isMuted && !noAudio && <button className="utilitarian-button ml-2" onClick={() => {
-            primeAudio();
-            playBeep(440, 0.2);
-            clearTimeout(testCue.current);
-            testCue.current = window.setTimeout(() => playBeep(880, 0.5), 400);
-            setTested(true);
-          }}>Test cues</button>}
-        </div>
-        {/* Controls */}
-        <div className="timer-controls flex flex-col gap-2">
-          {/* Landscape-only Start button */}
-          <button
-            disabled={(!frozen && needsSelection) || !!pending || saving || !!overrun} onClick={toggleTimer}
-            className={cn(
-              "press-feedback w-full py-3 font-bold uppercase tracking-[0.2em] text-sm transition-all hidden landscape:flex items-center justify-center gap-2",
-              countdown !== null
-                ? "border border-dark-border text-ui-gray hover:text-white hover:border-white"
-                : isActive
-                  ? "border border-white/20 bg-white/5 text-white hover:bg-white/10"
-                  : "bg-white text-black hover:bg-accent-red hover:text-white"
-            )}
-          >
-            {countdown !== null ? <><X size={14} /><span>Cancel</span></> : isActive ? <><Pause size={14} fill="currentColor" /><span>Pause</span></> : <><Play size={14} fill="currentColor" /><span>Start</span></>}
-          </button>
-
-          {/* Icon buttons — portrait and landscape */}
-          <div className="timer-icon-controls flex flex-wrap items-center justify-center gap-3 landscape:gap-2">
-            <button
-              onClick={toggleMute}
-              className="utilitarian-button flex h-12 w-12 min-w-0 items-center justify-center px-0 py-0"
-              aria-label={isMuted ? 'Unmute timer sounds' : 'Mute timer sounds'}
-            >
-              {isMuted ? <BellOff size={16} /> : <Bell size={16} />}
-            </button>
-            <button
-              disabled={!frozen || !!pending || !!overrun}
-              onClick={() => setPrompt('reset')}
-              className="utilitarian-button flex h-12 w-12 min-w-0 items-center justify-center px-0 py-0"
-              aria-label="Reset current phase"
-            >
-              <RotateCcw size={16} />
-            </button>
-            <button
-              disabled={!frozen || !nextPhase || !!pending || !!overrun}
-              onClick={() => setPrompt('skip')}
-              className="utilitarian-button flex h-12 w-12 min-w-0 items-center justify-center px-0 py-0"
-              aria-label="Skip current phase"
-            >
-              <SkipForward size={16} />
-            </button>
-            {onToggleTheme && (
-              <button
-                type="button"
-                onClick={onToggleTheme}
-                className={cn(
-                  "utilitarian-button flex h-12 w-12 min-w-0 items-center justify-center px-0 py-0",
-                  settings.theme === 'safelight' && "border-accent-red text-accent-red"
-                )}
-                aria-label={settings.theme === 'safelight' ? 'Switch to standard theme' : 'Switch to safelight theme'}
-                aria-pressed={settings.theme === 'safelight'}
-              >
-                <Lamp size={16} />
-              </button>
-            )}
-            {!isImmersiveMode && (
-              <button
-                type="button"
-                onPointerDown={handleFullscreenButtonPointerDown}
-                onClick={handleFullscreenButtonClick}
-                className="utilitarian-button flex h-12 w-12 min-w-0 items-center justify-center px-0 py-0"
-                aria-label="Enter fullscreen"
-              >
-                <Maximize size={16} />
-              </button>
-            )}
+        {currentPhase ? (
+          <div className="space-y-2">
+            <Segmented
+              label="Agitation"
+              value={effectiveAgitationMode ?? 'stand'}
+              onChange={changeAgitation}
+              options={AGITATION_CHOICES}
+            />
+            <p className="timer-agitation-detail text-center text-sm text-ui-gray" role="status">
+              {agitationDetails ?? 'Stand, no agitation.'}
+            </p>
           </div>
+        ) : null}
+
+        <div className="timer-icon-controls flex gap-1">
+          {iconButton(isMuted ? 'Unmute timer sounds' : 'Mute timer sounds', isMuted ? 'Unmute' : 'Mute',
+            isMuted ? <BellOff size={20} /> : <Bell size={20} />, { onClick: toggleMute })}
+          {iconButton('Reset current phase', 'Reset', <RotateCcw size={20} />, {
+            disabled: !frozen || !!pending || !!overrun,
+            onClick: () => setPrompt('reset'),
+          })}
+          {iconButton('Skip current phase', 'Skip', <SkipForward size={20} />, {
+            disabled: !frozen || !nextPhase || !!pending || !!overrun,
+            onClick: () => setPrompt('skip'),
+          })}
+          {onToggleTheme ? iconButton(
+            isSafelight ? 'Switch to standard theme' : 'Switch to safelight theme',
+            isSafelight ? 'Standard' : 'Safelight',
+            <Lamp size={20} />,
+            { onClick: onToggleTheme, 'aria-pressed': isSafelight, className: isSafelight ? 'text-accent-red' : undefined },
+          ) : null}
+          {!isImmersiveMode ? iconButton('Enter fullscreen', 'Full', <Maximize size={20} />, {
+            onPointerDown: handleFullscreenButtonPointerDown,
+            onClick: handleFullscreenButtonClick,
+          }) : null}
         </div>
 
-        <div className="timer-upcoming space-y-3 pt-4 landscape:pt-0 border-t landscape:border-t-0 border-dark-border landscape:border-none">
-          <p className="mono-label">
-            {isImmersiveMode ? 'Swipe left to skip · down to exit' : 'Swipe left to skip'}
-          </p>
+        {audioStatus ? (
+          <div className="flex min-h-11 items-center justify-center gap-3 text-sm text-ui-gray">
+            <span>{audioStatus}</span>
+            {!frozen && !isMuted && !noAudio ? <button className="btn shrink-0" onClick={() => {
+              primeAudio();
+              playBeep(440, 0.2);
+              clearTimeout(testCue.current);
+              testCue.current = window.setTimeout(() => playBeep(880, 0.5), 400);
+              setTested(true);
+            }}>Test cues</button> : null}
+          </div>
+        ) : null}
+
+        <div className="timer-upcoming hidden space-y-2 border-t border-dark-border pt-4 landscape:block">
           {phases.slice(currentPhaseIndex + 1, currentPhaseIndex + 5).map((phase, i) => (
-            <div key={i} className="flex justify-between items-center text-xs font-mono text-ui-gray uppercase">
-              <span>{phase.name}</span>
-              <span className="tabular-nums">{formatTime(phase.duration)}</span>
+            <div key={i} className="flex justify-between gap-3 text-sm text-ui-gray">
+              <span className="min-w-0 truncate">{phase.name}</span>
+              <span className="nums">{formatTime(phase.duration)}</span>
             </div>
           ))}
         </div>
-
-        {isImmersiveMode && (
-          <div className="timer-immersive-exit flex justify-center pt-2 sm:pt-3">
-            <div className="flex items-center gap-0.5 p-1 rounded-[1.5rem] bg-black/60 backdrop-blur-2xl border border-white/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_8px_32px_rgba(0,0,0,0.6)]">
-              <button
-                type="button"
-                onClick={() => void handleLeaveFullscreen()}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-[1.2rem] font-mono text-[10px] uppercase tracking-widest text-white/45 hover:text-white/75 transition-colors"
-                aria-label="Leave fullscreen"
-              >
-                <Minimize size={12} />
-                <span>Windowed</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleExitSession()}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-[1.2rem] font-mono text-[10px] uppercase tracking-widest text-white/45 hover:text-white/75 transition-colors"
-                aria-label="Exit session"
-              >
-                <X size={12} />
-                <span>Exit</span>
-              </button>
-            </div>
-          </div>
-        )}
-
       </div>
     </motion.div>
   );

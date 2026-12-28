@@ -1,5 +1,5 @@
 import { formatTime } from './lib/utils';
-import React, { Suspense, lazy, startTransition, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import React, { Suspense, lazy, startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ManualTimerForm, type ManualFormState } from './components/ManualTimerForm';
 import { GithubIcon } from './components/GithubIcon';
 import { DevRecipe, type Session } from './services/recipe';
@@ -18,12 +18,19 @@ import {
   ToggleRight,
   House,
   Menu,
+  RotateCcw,
   Download,
   Lamp,
   X,
+  Check,
+  CircleAlert,
+  WifiOff,
 } from 'lucide-react';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { cn } from './lib/utils';
+import { SETTLE, SLIDE, pageVariants, reveal } from './lib/motion';
+import { PageHeader } from './components/PageHeader';
+import { Sheet } from './components/Sheet';
 import { DEFAULT_SETTINGS, saveAiProvider, saveSettings } from './services/settings';
 import {
   useStorageReady,
@@ -77,21 +84,17 @@ interface ToastState {
   tone: ToastTone;
 }
 
-const FilmSearch = lazy(() =>
-  import('./components/FilmSearch').then((module) => ({ default: module.FilmSearch })),
-);
-const LibraryView = lazy(() =>
-  import('./components/LibraryView').then((module) => ({ default: module.LibraryView })),
-);
-const ChemsView = lazy(() =>
-  import('./components/ChemsView').then((module) => ({ default: module.ChemsView })),
-);
-const SettingsMenu = lazy(() =>
-  import('./components/SettingsMenu').then((module) => ({ default: module.SettingsMenu })),
-);
-const SessionView = lazy(() =>
-  import('./components/SessionView').then((module) => ({ default: module.SessionView })),
-);
+const loadFilmSearch = () => import('./components/FilmSearch');
+const loadLibraryView = () => import('./components/LibraryView');
+const loadChemsView = () => import('./components/ChemsView');
+const loadSettingsMenu = () => import('./components/SettingsMenu');
+const loadSessionView = () => import('./components/SessionView');
+
+const FilmSearch = lazy(() => loadFilmSearch().then((module) => ({ default: module.FilmSearch })));
+const LibraryView = lazy(() => loadLibraryView().then((module) => ({ default: module.LibraryView })));
+const ChemsView = lazy(() => loadChemsView().then((module) => ({ default: module.ChemsView })));
+const SettingsMenu = lazy(() => loadSettingsMenu().then((module) => ({ default: module.SettingsMenu })));
+const SessionView = lazy(() => loadSessionView().then((module) => ({ default: module.SessionView })));
 
 const NAV_ITEMS: { view: View; label: string; Icon: React.FC<{ size?: number; className?: string }> }[] = [
   { view: 'manual',   label: 'Manual',   Icon: Sliders },
@@ -143,6 +146,33 @@ const INSTALL_STEP_ICONS = {
   download: Download,
 } as const;
 
+const HELP_TOPICS = [
+  {
+    title: 'Manual',
+    body: 'Build a recipe from scratch: choose the process, film, developer, dilution, ISO, and temperature. Set the duration and agitation for each bath, then save it or start immediately.',
+  },
+  {
+    title: 'Find',
+    body: 'Enter your film and developer to look for a starting point. Find times checks the chart and cache locally. Only Ask Gemini or Ask Mistral sends a query online.',
+  },
+  {
+    title: 'Run the Timer',
+    body: 'Review the recipe and developer compensation before starting. The dial empties as the bath runs, and the marks around it show when to agitate. An interrupted session can be resumed.',
+  },
+  {
+    title: 'Library',
+    body: 'Recipes holds reusable presets saved from Manual or Find. History records completed and interrupted sessions so you can inspect what was run and quickly reuse a proven setup.',
+  },
+  {
+    title: 'Chemistry',
+    body: 'Track developer and fixer batches by mix date, expiry, and roll count. Capacity and age warnings help you decide when chemistry should be checked or replaced.',
+  },
+  {
+    title: 'Settings',
+    body: 'Set development defaults and display mode, manage local API keys, choose alerts and cues, configure chemistry tracking, and control saved history and app data.',
+  },
+];
+
 export default function App() {
   const [recipe, setRecipe] = useState<DevRecipe | null>(null);
   const [draft, setDraft] = useState<Partial<ManualFormState>>();
@@ -153,7 +183,7 @@ export default function App() {
   const [showIosSafelightAdvice, setShowIosSafelightAdvice] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [navDirection, setNavDirection] = useState(0);
-  const reduceMotion = useReducedMotion();
+  const appliedThemeRef = useRef<UserSettings['theme'] | null>(null);
   const storageReady = useStorageReady();
   const { data: settings, isLoading: settingsLoading } = useStoredSettings(DEFAULT_SETTINGS);
   const { data: presets, isLoading: presetsLoading } = useStoredPresets();
@@ -234,7 +264,44 @@ export default function App() {
     } else {
       delete root.dataset.theme;
     }
-  }, [settings.theme]);
+
+    // The first run applies the stored theme; only later flips crossfade.
+    const previousTheme = appliedThemeRef.current;
+    appliedThemeRef.current = settingsLoading ? null : settings.theme;
+    if (settingsLoading || previousTheme === null || previousTheme === settings.theme) {
+      return;
+    }
+
+    root.classList.add('theme-fade');
+    const timeout = window.setTimeout(() => root.classList.remove('theme-fade'), 360);
+    return () => {
+      window.clearTimeout(timeout);
+      root.classList.remove('theme-fade');
+    };
+  }, [settings.theme, settingsLoading]);
+
+  // Fetch the other views once idle so the first visit to each has no loader.
+  useEffect(() => {
+    if (!appReady) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      void Promise.allSettled([
+        loadLibraryView(),
+        loadSessionView(),
+        loadFilmSearch(),
+        loadChemsView(),
+        loadSettingsMenu(),
+      ]);
+    }, 1200);
+
+    return () => window.clearTimeout(timeout);
+  }, [appReady]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [view]);
 
   useEffect(() => {
     if (!activeTimerSession || view === 'timer' || recipe) {
@@ -500,79 +567,217 @@ export default function App() {
   const showUpdateBanner = pwaUpdate.needRefresh && !activeTimerLoading && !activeTimerSession && view !== 'timer';
 
   const activeView = view === 'timer' ? 'manual' : view;
-  const viewMotion = reduceMotion
-    ? {
-        initial: { opacity: 0 },
-        animate: { opacity: 1 },
-        exit: { opacity: 0 },
-      }
-    : {
-        initial: { opacity: 0, x: navDirection * 20 },
-        animate: { opacity: 1, x: 0 },
-        exit: { opacity: 0, x: navDirection * -20 },
-      };
+  const isSafelight = settings.theme === 'safelight';
+  const themeLabel = isSafelight ? 'Switch to standard theme' : 'Switch to safelight theme';
+
+  const renderView = () => {
+    switch (view) {
+      case 'manual':
+        return (
+          <>
+            <PageHeader
+              title={editingPreset ? 'Edit recipe' : 'New timer'}
+              subtitle={
+                editingPreset
+                  ? 'Changes replace the saved recipe in your library.'
+                  : 'Set the film, chemistry and baths, then start.'
+              }
+            />
+            {latest && lastPhase && !editingPreset ? (
+              <button
+                type="button"
+                className="press-feedback panel flex w-full items-center gap-4 p-4 text-left [overflow-wrap:anywhere]"
+                onClick={() => handleStartTimer(latest.recipe, latest.run)}
+              >
+                <RotateCcw size={20} className="shrink-0 text-accent-red" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">Repeat last completed run</span>
+                  <span className="mt-0.5 block text-sm text-ui-gray">
+                    {latest.recipe.film}, {latest.recipe.developer}, {latest.recipe.tempC}°C
+                  </span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="display-nums block text-xl">{formatTime(lastPhase.duration)}</span>
+                  <span className="block text-xs text-ui-gray">{lastPhase.name}</span>
+                </span>
+              </button>
+            ) : null}
+            <ManualTimerForm
+              key={editingPreset?.id ?? 'draft'}
+              draft={draft}
+              onDraft={setDraft}
+              editingPreset={editingPreset}
+              onCancelEdit={() => setEditingPreset(null)}
+              onStart={handleStartTimer}
+              onSavePreset={handleSavePreset}
+              onUpdatePreset={handleUpdatePreset}
+              settings={settings}
+            />
+          </>
+        );
+      case 'ai':
+        return (
+          <>
+            <PageHeader title="Find times" subtitle="Search the offline chart and cached recipes. No key needed." />
+            <FilmSearch
+              onManual={(query) => {
+                setEditingPreset(null);
+                setDraft(query);
+                changeView('manual');
+              }}
+              apiKeys={apiKeys}
+              hasEncryptedApiKeys={hasEncryptedApiKeys}
+              isVaultLocked={isApiKeyVaultLocked}
+              onOpenSettings={() => changeView('settings')}
+              onProviderChange={handleProviderChange}
+              onRecipeFound={handleStartTimer}
+              onSavePreset={handleSavePreset}
+              settings={settings}
+            />
+          </>
+        );
+      case 'library':
+        return (
+          <>
+            <PageHeader title="Library" subtitle="Saved recipes and every roll you have run." />
+            <LibraryView
+              presets={presets}
+              sessions={sessions}
+              onSelect={handleStartTimer}
+              onDelete={handleDeletePreset}
+              onEdit={handleEditPreset}
+              onUpdateSessionLog={handleUpdateSessionLog}
+              onRunSessionAgain={handleStartTimer}
+              onSaveSessionPreset={handleSavePreset}
+            />
+          </>
+        );
+      case 'chems':
+        return (
+          <ChemsView
+            chems={chems}
+            onAdd={handleAddChem}
+            onUpdate={handleUpdateChem}
+            onDelete={handleDeleteChem}
+            onIncrement={handleIncrementChem}
+          />
+        );
+      case 'settings':
+        return (
+          <SettingsMenu
+            apiKeys={apiKeys}
+            hasEncryptedApiKeys={hasEncryptedApiKeys}
+            isVaultLocked={isApiKeyVaultLocked}
+            onClearHistory={handleClearHistory}
+            onClearAllData={handleClearAllData}
+            onForgetSavedKeys={handleForgetSavedKeys}
+            onSettingsChange={handleUpdateSettings}
+            onSave={handleSaveSettings}
+            onUnlockSavedKeys={handleUnlockSavedKeys}
+            sessionCount={sessions.length}
+            settings={settings}
+          />
+        );
+      case 'timer':
+        return (
+          <SessionView
+            recipe={recipe}
+            initialSession={resumeSession}
+            repeat={repeat}
+            onUpdateLog={handleUpdateSessionLog}
+            onExit={reset}
+            onSaveSession={handleSaveSession}
+            onToggleTheme={handleToggleSafelight}
+            settings={settings}
+          />
+        );
+    }
+  };
+
+  const renderActions = () => (
+    <>
+      <button
+        type="button"
+        onClick={handleToggleSafelight}
+        className={cn('icon-btn', isSafelight && 'bg-accent-red text-black')}
+        aria-label={themeLabel}
+        aria-pressed={isSafelight}
+      >
+        <Lamp size={20} />
+      </button>
+      <a
+        href="https://github.com/kilianvivien/DarkTimer"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="icon-btn"
+        aria-label="GitHub repository"
+      >
+        <GithubIcon size={19} />
+      </a>
+      <button type="button" onClick={() => setShowHelp(true)} className="icon-btn" aria-label="How to use">
+        <Info size={20} />
+      </button>
+    </>
+  );
+
+  const renderNavItems = (thumbId: string) =>
+    NAV_ITEMS.map(({ view: itemView, label, Icon }) => {
+      const active = activeView === itemView;
+
+      return (
+        <button
+          key={itemView}
+          type="button"
+          onClick={() => changeView(itemView)}
+          disabled={view === 'timer'}
+          className={cn(
+            'press-feedback relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[1.2rem] px-1 py-2.5 md:w-full md:flex-none md:py-3',
+            active ? 'text-accent-red' : 'text-ui-gray hover:text-white',
+            view === 'timer' && 'cursor-not-allowed opacity-30',
+          )}
+          aria-current={active ? 'page' : undefined}
+        >
+          {active ? (
+            <motion.span
+              layoutId={thumbId}
+              layoutDependency={activeView}
+              transition={SLIDE}
+              className="absolute inset-0 rounded-[1.2rem] bg-dark-raised"
+            />
+          ) : null}
+          <Icon size={21} className="relative z-10" />
+          <span className="nav-label relative z-10 text-xs font-semibold leading-none">{label}</span>
+        </button>
+      );
+    });
 
   return (
-    <div className="app-shell min-h-screen min-h-[100dvh] bg-dark-bg text-white flex flex-col font-sans md:pl-24">
-      {/* Header */}
-      <header className="tablet-landscape-hide border-b border-dark-border bg-dark-bg sticky top-0 z-50 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-5xl mx-auto px-4 md:px-6 h-14 flex items-center justify-between">
+    <MotionConfig reducedMotion="user">
+    <div className="app-shell flex min-h-screen min-h-[100dvh] flex-col bg-dark-bg font-sans text-white md:pl-24">
+      <header className="tablet-landscape-hide sticky top-0 z-50 bg-dark-bg pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 md:px-6 xl:max-w-6xl">
           <button
             type="button"
-            className="press-feedback flex items-center cursor-pointer text-left"
+            className="press-feedback flex items-center text-left"
             onClick={reset}
             disabled={view === 'timer'}
             aria-label="Return to manual timer"
           >
-            <span className="font-mono font-bold tracking-tighter text-sm uppercase">DARK<span className="text-accent-red">TIMER</span></span>
+            <span className="text-lg font-extrabold tracking-tight [font-stretch:112%]">DARK<span className="text-accent-red">TIMER</span></span>
           </button>
-
-          <div className="flex items-center">
-            {/* Safelight quick toggle — always visible */}
-            <button
-              onClick={handleToggleSafelight}
-              className={cn(
-                'press-feedback p-2 transition-colors',
-                settings.theme === 'safelight'
-                  ? 'text-accent-red'
-                  : 'text-ui-gray hover:text-white',
-              )}
-              aria-label={settings.theme === 'safelight' ? 'Switch to standard theme' : 'Switch to safelight theme'}
-              aria-pressed={settings.theme === 'safelight'}
-            >
-              <Lamp size={16} />
-            </button>
-            {/* GitHub link — always visible */}
-            <a
-              href="https://github.com/kilianvivien/DarkTimer"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ml-2 p-2 text-ui-gray hover:text-white transition-colors"
-              aria-label="GitHub repository"
-            >
-              <GithubIcon size={16} />
-            </a>
-            {/* Info button — always visible */}
-            <button
-              onClick={() => setShowHelp(true)}
-              className="press-feedback p-2 text-ui-gray hover:text-white transition-colors"
-              aria-label="How to use"
-            >
-              <Info size={16} />
-            </button>
-          </div>
+          <div className="-mr-2 flex items-center gap-1">{renderActions()}</div>
         </div>
       </header>
 
-      {/* Tablet/desktop navigation rail — phones keep the bottom pill */}
+      {/* Tablet and desktop navigation rail. Phones use the bottom bar. */}
       <nav
         aria-label="Primary"
-        className="tablet-landscape-nav hidden md:flex fixed left-[calc(env(safe-area-inset-left)+0.75rem)] top-1/2 z-40 w-[4.75rem] flex-col items-center gap-0.5 rounded-[1.75rem] border border-white/[0.07] bg-black/55 p-1.5 shadow-[0_18px_55px_rgba(0,0,0,0.55)] backdrop-blur-2xl"
+        className="tablet-landscape-nav hidden md:flex fixed left-[calc(env(safe-area-inset-left)+0.75rem)] top-1/2 z-40 w-[4.75rem] flex-col items-center gap-0.5 rounded-[1.75rem] border border-dark-border bg-dark-panel p-1.5 backdrop-blur-2xl"
       >
-        <div className="tablet-landscape-rail-brand hidden w-full flex-col items-center rounded-[1.5rem] bg-black/55 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.48)] backdrop-blur-2xl">
+        <div className="tablet-landscape-rail-brand hidden w-full flex-col items-center">
           <button
             type="button"
-            className="press-feedback flex min-h-16 w-full flex-col items-center justify-center rounded-[1.15rem] py-2 font-mono text-[13px] font-bold uppercase leading-none tracking-tighter"
+            className="press-feedback flex min-h-16 w-full flex-col items-center justify-center py-2 text-[15px] font-extrabold leading-none tracking-tight [font-stretch:112%]"
             onClick={reset}
             disabled={view === 'timer'}
             aria-label="Return to manual timer"
@@ -581,63 +786,14 @@ export default function App() {
             <span className="text-accent-red">TIMER</span>
           </button>
         </div>
-
-        <div className="tablet-landscape-main-rail contents">
-          {NAV_ITEMS.map(({ view: v, label, Icon }) => (
-            <button
-              key={v}
-              onClick={() => changeView(v)}
-              disabled={view === 'timer'}
-              className={cn(
-                'press-feedback flex w-full flex-col items-center gap-1.5 rounded-[1.2rem] px-2 py-3 transition-colors',
-                activeView === v
-                  ? 'bg-white text-black shadow-[0_8px_24px_rgba(255,255,255,0.12)]'
-                  : 'text-ui-gray hover:bg-white/[0.05] hover:text-white',
-                view === 'timer' && 'opacity-30 cursor-not-allowed',
-              )}
-              aria-current={activeView === v ? 'page' : undefined}
-            >
-              <Icon size={18} />
-              <span className="text-[9px] font-mono uppercase tracking-widest leading-none">{label}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="tablet-landscape-rail-actions hidden w-full flex-col items-center gap-0.5 rounded-[1.5rem] border border-white/[0.07] bg-black/55 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.48)] backdrop-blur-2xl">
-          <button
-            onClick={handleToggleSafelight}
-            className={cn(
-              'press-feedback flex w-full items-center justify-center rounded-[1.2rem] transition-colors',
-              settings.theme === 'safelight'
-                ? 'text-accent-red'
-                : 'text-ui-gray hover:bg-white/[0.05] hover:text-white',
-            )}
-            aria-label={settings.theme === 'safelight' ? 'Switch to standard theme' : 'Switch to safelight theme'}
-            aria-pressed={settings.theme === 'safelight'}
-          >
-            <Lamp size={17} />
-          </button>
-          <a
-            href="https://github.com/kilianvivien/DarkTimer"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex h-11 w-full items-center justify-center rounded-[1.2rem] text-ui-gray transition-colors hover:bg-white/[0.05] hover:text-white"
-            aria-label="GitHub repository"
-          >
-            <GithubIcon size={17} />
-          </a>
-          <button
-            onClick={() => setShowHelp(true)}
-            className="press-feedback flex w-full items-center justify-center rounded-[1.2rem] text-ui-gray transition-colors hover:bg-white/[0.05] hover:text-white"
-            aria-label="How to use"
-          >
-            <Info size={17} />
-          </button>
+        <div className="tablet-landscape-main-rail contents">{renderNavItems('rail-thumb')}</div>
+        <div className="tablet-landscape-rail-actions hidden w-full flex-col items-center gap-0.5">
+          {renderActions()}
         </div>
       </nav>
 
       <motion.main
-        className="flex-1 flex flex-col items-center px-4 md:px-6 pt-8 md:pt-10 xl:pt-12 pb-40 md:pb-8 max-w-5xl xl:max-w-6xl mx-auto w-full"
+        className="app-main mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 xl:max-w-6xl pt-4 pb-36 md:px-6 md:pt-8 md:pb-10"
         onPanEnd={(event, info) => {
           if (isInteractiveTarget(event.target)) {
             return;
@@ -646,519 +802,250 @@ export default function App() {
           handlePanEnd(event as PointerEvent, info);
         }}
       >
-        <AnimatePresence>
-          {!pwaUpdate.isOnline && view !== 'timer' && (
-            <motion.div
-              initial={{ opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              className="mb-4 w-full max-w-2xl"
-              aria-live="polite"
-            >
-              <div className="rounded-2xl border border-accent-red/35 bg-black/80 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,0,0,0.08),0_18px_48px_rgba(0,0,0,0.7)] backdrop-blur-2xl">
-                <p className="font-mono text-[11px] uppercase tracking-[0.24em] text-accent-red">Offline</p>
-                <p className="mt-1 text-sm leading-relaxed text-white/75">
+        <AnimatePresence initial={false}>
+          {!pwaUpdate.isOnline && view !== 'timer' ? (
+            <Notice key="offline">
+              <WifiOff size={20} className="mt-0.5 shrink-0 text-accent-red" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">Offline</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-ui-gray">
                   Manual recipes, your saved presets, chemistry, and timers still work. Find times checks the chart and cached recipes.
                 </p>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </Notice>
+          ) : null}
 
-        {!appReady ? (
-          <ViewLoader label="Loading DarkTimer" detail="Preparing your presets, settings, and secure local storage." />
-        ) : (
-          <AnimatePresence mode="wait">
-          {view === 'manual' && (
-            <motion.div
-              key="manual"
-              {...viewMotion}
-              className="w-full flex flex-col items-center space-y-6 md:space-y-8"
-            >
-              <div className="text-center space-y-2">
-                <h1 className="text-xl md:text-2xl font-bold tracking-tight uppercase">Manual Timer</h1>
-                <p className="mono-label">Input your own development parameters</p>
-              </div>
-              {latest && lastPhase && !editingPreset && <button className="utilitarian-button w-full max-w-2xl p-4 [overflow-wrap:anywhere]"
-                onClick={() => handleStartTimer(latest.recipe, latest.run)}>
-                Repeat last completed run
-                <span className="block text-xs text-ui-gray">{latest.recipe.film} · {latest.recipe.developer} · {latest.recipe.tempC}°C · {lastPhase.name} {formatTime(lastPhase.duration)}</span>
-              </button>}
-              <ManualTimerForm
-                key={editingPreset?.id ?? "draft"}
-                draft={draft}
-                onDraft={setDraft}
-                editingPreset={editingPreset}
-                onCancelEdit={() => setEditingPreset(null)}
-                onStart={handleStartTimer}
-                onSavePreset={handleSavePreset}
-                onUpdatePreset={handleUpdatePreset}
-                settings={settings}
-              />
-            </motion.div>
-          )}
-
-          {view === 'ai' && (
-            <Suspense fallback={<ViewLoader label="Loading Find" />}>
-              <motion.div
-                key="ai"
-                {...viewMotion}
-                className="w-full flex flex-col items-center space-y-6 md:space-y-8"
-              >
-                <div className="text-center space-y-2">
-                  <h1 className="text-xl md:text-2xl font-bold tracking-tight uppercase">Find</h1>
-                  <p className="mono-label">Search the offline chart and cached recipes</p>
-                </div>
-                <FilmSearch
-                  onManual={query => { setEditingPreset(null); setDraft(query); changeView('manual'); }}
-                  apiKeys={apiKeys}
-                  hasEncryptedApiKeys={hasEncryptedApiKeys}
-                  isVaultLocked={isApiKeyVaultLocked}
-                  onOpenSettings={() => changeView('settings')}
-                  onProviderChange={handleProviderChange}
-                  onRecipeFound={handleStartTimer}
-                  onSavePreset={handleSavePreset}
-                  settings={settings}
-                />
-              </motion.div>
-            </Suspense>
-          )}
-
-          {view === 'library' && (
-            <Suspense fallback={<ViewLoader label="Loading library" />}>
-              <motion.div
-                key="library"
-                {...viewMotion}
-                className="w-full flex flex-col items-center space-y-6 md:space-y-8"
-              >
-                <div className="text-center space-y-2">
-                  <h1 className="text-xl md:text-2xl font-bold tracking-tight uppercase">Library</h1>
-                  <p className="mono-label">Your saved presets and session history</p>
-                </div>
-                <LibraryView
-                  presets={presets}
-                  sessions={sessions}
-                  onSelect={handleStartTimer}
-                  onDelete={handleDeletePreset}
-                  onEdit={handleEditPreset}
-                  onUpdateSessionLog={handleUpdateSessionLog}
-                  onRunSessionAgain={handleStartTimer}
-                  onSaveSessionPreset={handleSavePreset}
-                />
-              </motion.div>
-            </Suspense>
-          )}
-
-          {view === 'chems' && (
-            <Suspense fallback={<ViewLoader label="Loading chemistry" />}>
-              <motion.div
-                key="chems"
-                {...viewMotion}
-                className="w-full flex flex-col items-center space-y-6 md:space-y-8"
-              >
-                <div className="text-center space-y-2">
-                  <h1 className="text-xl md:text-2xl font-bold tracking-tight uppercase">Chemistry</h1>
-                  <p className="mono-label">Track your developers and fixers</p>
-                </div>
-                <ChemsView
-                  chems={chems}
-                  onAdd={handleAddChem}
-                  onUpdate={handleUpdateChem}
-                  onDelete={handleDeleteChem}
-                  onIncrement={handleIncrementChem}
-                />
-              </motion.div>
-            </Suspense>
-          )}
-
-          {view === 'settings' && (
-            <Suspense fallback={<ViewLoader label="Loading settings" />}>
-              <motion.div
-                key="settings"
-                {...viewMotion}
-                className="w-full flex flex-col items-center space-y-6 md:space-y-8"
-              >
-                <SettingsMenu
-                  apiKeys={apiKeys}
-                  hasEncryptedApiKeys={hasEncryptedApiKeys}
-                  isVaultLocked={isApiKeyVaultLocked}
-                  onClearHistory={handleClearHistory}
-                  onClearAllData={handleClearAllData}
-                  onForgetSavedKeys={handleForgetSavedKeys}
-                  onSettingsChange={handleUpdateSettings}
-                  onSave={handleSaveSettings}
-                  onUnlockSavedKeys={handleUnlockSavedKeys}
-                  sessionCount={sessions.length}
-                  settings={settings}
-                />
-              </motion.div>
-            </Suspense>
-          )}
-
-          {view === 'timer' && (
-            <Suspense fallback={<ViewLoader label="Preparing session" />}>
-              <motion.div
-                key="timer"
-                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
-                animate={reduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                className="w-full max-w-2xl md:max-w-5xl xl:max-w-6xl mx-auto"
-              >
-                <SessionView
-                  recipe={recipe}
-                  initialSession={resumeSession}
-                  repeat={repeat}
-                  onUpdateLog={handleUpdateSessionLog}
-                  onExit={reset}
-                  onSaveSession={handleSaveSession}
-                  onToggleTheme={handleToggleSafelight}
-                  settings={settings}
-                />
-              </motion.div>
-            </Suspense>
-          )}
-          </AnimatePresence>
-        )}
-      </motion.main>
-
-      {/* Mobile bottom nav bar */}
-      <nav hidden={view === 'timer'} className="md:hidden fixed bottom-0 inset-x-0 z-50 px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] pointer-events-none">
-        <div className="pointer-events-auto mx-auto max-w-md rounded-[1.6rem] border border-white/[0.07] bg-black/60 shadow-[0_-28px_64px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-2xl">
-          <div className="flex p-1 gap-0.5">
-            {NAV_ITEMS.map(({ view: v, label, Icon }) => (
-              <button
-                key={v}
-                onClick={() => changeView(v)}
-                disabled={view === 'timer'}
-                className={cn(
-                  "press-feedback flex flex-col items-center justify-center gap-1.5 flex-1 px-2 py-2.5 rounded-[1.2rem] transition-all duration-200",
-                  activeView === v
-                    ? "bg-white text-black shadow-[0_2px_12px_rgba(0,0,0,0.3)]"
-                    : "text-white/35 hover:text-white/60",
-                  view === 'timer' && "opacity-30 cursor-not-allowed"
-                )}
-                aria-current={activeView === v ? 'page' : undefined}
-              >
-                <Icon size={19} />
-                <span className="text-[9px] font-mono uppercase tracking-widest leading-none">{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </nav>
-
-      {/* Help modal */}
-      <AnimatePresence>
-        {showHelp && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur-sm sm:items-center md:p-6"
-            onClick={() => setShowHelp(false)}
-          >
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-              className="help-modal-panel bg-black/70 backdrop-blur-2xl border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_32px_64px_rgba(0,0,0,0.7)] max-w-md w-full space-y-6 rounded-2xl"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="help-modal-header flex items-start justify-between bg-black">
-                <h2 className="font-mono text-sm uppercase tracking-widest text-white">How to use DarkTimer</h2>
-                <button
-                  type="button"
-                  onClick={() => setShowHelp(false)}
-                  className="press-feedback text-ui-gray hover:text-white transition-colors font-mono text-sm leading-none"
-                  aria-label="Close help"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <p className="text-sm leading-relaxed text-white/65">
-                Choose a workflow, prepare the recipe, then review every phase before starting. Recipes, chemistry, and session history stay on this device.
-              </p>
-
-              <div className="help-modal-grid grid grid-cols-1 gap-4 text-ui-gray">
-                <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 sm:p-4">
-                  <p className="font-mono text-xs uppercase tracking-widest text-white">Manual</p>
-                  <p className="text-sm leading-relaxed">Build a recipe from scratch: choose the process, film, developer, dilution, ISO, and temperature. Set the duration and agitation for each bath, then save it or start immediately.</p>
-                </div>
-                <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 sm:p-4">
-                  <p className="font-mono text-xs uppercase tracking-widest text-white">Find</p>
-                  <p className="text-sm leading-relaxed">Enter your film and developer to look for a starting point. Find times checks the chart and cache locally. Only Ask Gemini or Ask Mistral sends a query online.</p>
-                </div>
-                <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 sm:p-4">
-                  <p className="font-mono text-xs uppercase tracking-widest text-white">Run the Timer</p>
-                  <p className="text-sm leading-relaxed">Review the recipe and developer compensation before starting. The timer advances through each bath, signals agitation and phase changes, and can resume an interrupted active session.</p>
-                </div>
-                <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 sm:p-4">
-                  <p className="font-mono text-xs uppercase tracking-widest text-white">Library</p>
-                  <p className="text-sm leading-relaxed">Recipes holds reusable presets saved from Manual or Find. History records completed and interrupted sessions so you can inspect what was run and quickly reuse a proven setup.</p>
-                </div>
-                <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 sm:p-4">
-                  <p className="font-mono text-xs uppercase tracking-widest text-white">Chemistry</p>
-                  <p className="text-sm leading-relaxed">Track developer and fixer batches by mix date, expiry, and roll count. Capacity and age warnings help you decide when chemistry should be checked or replaced.</p>
-                </div>
-                <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 sm:p-4">
-                  <p className="font-mono text-xs uppercase tracking-widest text-white">Settings</p>
-                  <p className="text-sm leading-relaxed">Set development defaults and display mode, manage local API keys, choose alerts and cues, configure chemistry tracking, and control saved history and app data.</p>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {showIosSafelightAdvice && (
-          <motion.div
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[65] landscape:hidden"
-            role="status"
-          >
-            <div className="mx-auto max-w-md rounded-2xl border border-accent-red/35 bg-black/90 p-4 shadow-[0_18px_48px_rgba(0,0,0,0.75)] backdrop-blur-2xl">
-              <div className="flex items-start gap-3">
-                <Lamp size={18} className="mt-0.5 shrink-0 text-accent-red" />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-accent-red">iPhone safelight tip</p>
-                  <p className="text-sm leading-relaxed text-white/72">
-                    Rotate to landscape so iOS hides its bright status bar. For the safest setup, also enable iOS Color Tint and lower display brightness.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowIosSafelightAdvice(false)}
-                  className="press-feedback -mr-1 -mt-1 flex h-11 w-11 items-center justify-center rounded-full text-ui-gray hover:text-white"
-                  aria-label="Dismiss iPhone safelight tip"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {showInstallBanner && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+11rem)] z-[60] md:inset-x-auto md:right-6 md:bottom-36 md:w-[26rem]"
-            aria-live="polite"
-          >
-            <div className="rounded-[1.75rem] border border-accent-red/25 bg-black/80 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_64px_rgba(0,0,0,0.7)] backdrop-blur-2xl">
-              <div className="space-y-2">
-                <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-accent-red">Install DarkTimer</p>
-                <h2 className="text-base font-semibold tracking-tight text-white">Keep DarkTimer one tap away.</h2>
-                <p className="text-sm leading-relaxed text-white/72">
-                  Install the app for a more native timer experience, easier relaunching, and cleaner fullscreen behavior.
+          {showUpdateBanner ? (
+            <Notice key="update">
+              <div className="min-w-0 flex-1 basis-64">
+                <p className="font-semibold">Update Ready</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-ui-gray">
+                  Reload for the latest version. Your recipes, history, chemistry, and settings stay on this device.
+                  {pwaUpdate.installPlatform === 'ios-safari' && pwaUpdate.isStandalone
+                    ? ' On iOS, fully close and relaunch DarkTimer afterwards to finish the update.'
+                    : null}
                 </p>
               </div>
-              <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => void dismissPwaInstallPrompt()}
-                  className="press-feedback rounded-full border border-white/[0.08] px-4 py-2 font-mono text-[11px] uppercase tracking-[0.2em] text-white/72 hover:text-white"
-                >
-                  Dismiss
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleInstallAction()}
-                  className="press-feedback rounded-full bg-white px-4 py-2 font-mono text-[11px] uppercase tracking-[0.2em] text-black"
-                >
-                  {pwaUpdate.isInstallPromptAvailable ? 'Install App' : 'Install Steps'}
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {showUpdateBanner && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+6rem)] z-[60] md:inset-x-auto md:right-6 md:bottom-6 md:w-[26rem]"
-            aria-live="polite"
-          >
-            <div className="rounded-[1.75rem] border border-white/[0.08] bg-black/80 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_64px_rgba(0,0,0,0.7)] backdrop-blur-2xl">
-              <div className="space-y-2">
-                <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-accent-red">Update Ready</p>
-                <h2 className="text-base font-semibold tracking-tight text-white">A new DarkTimer version is available.</h2>
-                <p className="text-sm leading-relaxed text-white/72">
-                  Reload to install the latest features. Your recipes, history, chemistry, and settings stay on this device.
-                </p>
-                {pwaUpdate.installPlatform === 'ios-safari' && pwaUpdate.isStandalone ? (
-                  <p className="text-xs leading-relaxed text-white/50">
-                    On iOS, fully close and relaunch DarkTimer afterwards to finish the update.
-                  </p>
-                ) : null}
-              </div>
-              <div className="mt-4 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={dismissPwaUpdatePrompt}
-                  className="press-feedback rounded-full border border-white/[0.08] px-4 py-2 font-mono text-[11px] uppercase tracking-[0.2em] text-white/72 hover:text-white"
-                >
-                  Later
-                </button>
+              <div className="ml-auto flex items-center gap-2">
+                <button type="button" onClick={dismissPwaUpdatePrompt} className="btn btn-quiet">Later</button>
                 <button
                   type="button"
                   onClick={() => void handleApplyUpdate()}
                   disabled={pwaUpdate.isUpdating}
-                  className="press-feedback rounded-full bg-white px-4 py-2 font-mono text-[11px] uppercase tracking-[0.2em] text-black disabled:cursor-progress disabled:opacity-70"
+                  className="btn btn-primary"
                 >
-                  {pwaUpdate.isUpdating ? 'Updating...' : 'Update App'}
+                  {pwaUpdate.isUpdating ? 'Updating…' : 'Update App'}
                 </button>
               </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </Notice>
+          ) : null}
 
-      <AnimatePresence>
-        {resumeSession && view !== 'timer' && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[65] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 md:p-6"
-          >
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-              className="w-full max-w-md rounded-[1.75rem] border border-white/[0.08] bg-black/80 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_64px_rgba(0,0,0,0.7)] backdrop-blur-2xl"
-            >
-              <div className="space-y-2">
-                <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-accent-red">Resume Session</p>
-                <h2 className="text-xl font-semibold tracking-tight text-white">
-                  Continue {resumeSession.recipe.film}
-                </h2>
-                <p className="text-sm leading-relaxed text-white/72">
-                  DarkTimer found an interrupted timer session. Resume where you left off or discard it and start fresh.
+          {showInstallBanner ? (
+            <Notice key="install">
+              <div className="min-w-0 flex-1 basis-64">
+                <p className="font-semibold">Install DarkTimer</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-ui-gray">
+                  Opens from your home screen, with cleaner fullscreen timing.
                 </p>
               </div>
-              <div className="mt-5 flex flex-col sm:flex-row gap-3">
-                <button
-                  type="button"
-                  onClick={handleResumeStoredSession}
-                  className="press-feedback flex-1 rounded-full bg-white px-4 py-3 font-mono text-[11px] uppercase tracking-[0.2em] text-black"
-                >
-                  Resume Timer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDiscardStoredSession()}
-                  className="press-feedback flex-1 rounded-full border border-white/[0.08] px-4 py-3 font-mono text-[11px] uppercase tracking-[0.2em] text-white/72 hover:text-white"
-                >
-                  Discard
+              <div className="ml-auto flex items-center gap-2">
+                <button type="button" onClick={() => void dismissPwaInstallPrompt()} className="btn btn-quiet">Dismiss</button>
+                <button type="button" onClick={() => void handleInstallAction()} className="btn">
+                  {pwaUpdate.isInstallPromptAvailable ? 'Install App' : 'Install Steps'}
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </Notice>
+          ) : null}
+        </AnimatePresence>
 
-      <AnimatePresence>
-        {showInstallHelp && installInstructions && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[65] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] md:p-6"
-            onClick={() => setShowInstallHelp(false)}
-          >
+        {!appReady ? (
+          <ViewLoader label="Loading DarkTimer" />
+        ) : (
+          <AnimatePresence mode="wait" initial={false} custom={navDirection}>
             <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-              className="flex max-h-[min(78vh,42rem)] w-full max-w-md flex-col overflow-hidden rounded-[1.75rem] border border-white/[0.08] bg-black/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_64px_rgba(0,0,0,0.7)] backdrop-blur-2xl"
-              onClick={(event) => event.stopPropagation()}
+              key={view}
+              custom={navDirection}
+              variants={pageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              className="flex w-full flex-col gap-5 md:gap-6"
             >
-              <div className="space-y-2 overflow-y-auto px-6 pt-6 pb-4">
-                <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-accent-red">Install Guide</p>
-                <h2 className="text-xl font-semibold tracking-tight text-white">{installInstructions.title}</h2>
-                {installInstructions.steps ? (
-                  <div className="space-y-3 pt-1">
-                    {installInstructions.steps.map((step, index) => {
-                      const Icon = INSTALL_STEP_ICONS[step.icon];
-                      return (
-                        <div
-                          key={`${step.cue}-${index}`}
-                          className="flex items-start gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3 py-3"
-                        >
-                          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-accent-red/30 bg-accent-red/10 text-accent-red">
-                            <Icon size={16} />
-                          </div>
-                          <div className="space-y-1">
-                            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-white">
-                              {index + 1}. {step.cue}
-                            </p>
-                            <p className="text-sm leading-relaxed text-white/72">{step.detail}</p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : installInstructions.body ? (
-                  <p className="whitespace-pre-line text-sm leading-relaxed text-white/72">{installInstructions.body}</p>
-                ) : null}
-              </div>
-              <div className="flex justify-end border-t border-white/[0.06] px-6 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-                <button
-                  type="button"
-                  onClick={() => setShowInstallHelp(false)}
-                  className="press-feedback rounded-full bg-white px-4 py-2 font-mono text-[11px] uppercase tracking-[0.2em] text-black"
-                >
-                  Close
-                </button>
-              </div>
+              <Suspense fallback={<ViewLoader label="Loading" />}>{renderView()}</Suspense>
             </motion.div>
-          </motion.div>
+          </AnimatePresence>
         )}
+      </motion.main>
+
+      <nav
+        hidden={view === 'timer'}
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 bg-linear-to-t from-dark-bg via-dark-bg/85 to-transparent px-3 pt-8 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:hidden"
+      >
+        <div className="pointer-events-auto mx-auto flex max-w-md gap-0.5 rounded-[1.6rem] border border-dark-border bg-dark-panel p-1">
+          {renderNavItems('bar-thumb')}
+        </div>
+      </nav>
+
+      <AnimatePresence>
+        {showHelp ? (
+          <Sheet
+            key="help"
+            label="How to use DarkTimer"
+            onClose={() => setShowHelp(false)}
+            className="help-modal-panel"
+          >
+            <div className="help-modal-header flex items-center justify-between bg-dark-panel">
+              <h2 className="text-xl font-bold">How to use DarkTimer</h2>
+              <button
+                type="button"
+                onClick={() => setShowHelp(false)}
+                className="icon-btn -mr-2"
+                aria-label="Close help"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <p className="leading-relaxed text-ui-gray">
+              Choose a workflow, prepare the recipe, then review every phase before starting. Recipes, chemistry, and session history stay on this device.
+            </p>
+            <dl className="help-modal-grid mt-6 grid grid-cols-1 gap-x-8 gap-y-5">
+              {HELP_TOPICS.map(({ title, body }) => (
+                <div key={title}>
+                  <dt className="font-semibold">{title}</dt>
+                  <dd className="mt-1 text-sm leading-relaxed text-ui-gray">{body}</dd>
+                </div>
+              ))}
+            </dl>
+          </Sheet>
+        ) : null}
+
+        {resumeSession && view !== 'timer' ? (
+          <Sheet key="resume" label="Resume session" className="p-6">
+            <h2 className="text-2xl font-bold [overflow-wrap:anywhere]">Resume {resumeSession.recipe.film}?</h2>
+            <p className="mt-2 leading-relaxed text-ui-gray">
+              This session was interrupted. Pick up where you left off, or discard it and start fresh.
+            </p>
+            <div className="mt-6 grid gap-2">
+              <button type="button" onClick={handleResumeStoredSession} className="btn btn-primary min-h-14 text-base">
+                Resume Timer
+              </button>
+              <button type="button" onClick={() => void handleDiscardStoredSession()} className="btn btn-quiet min-h-12">
+                Discard
+              </button>
+            </div>
+          </Sheet>
+        ) : null}
+
+        {showInstallHelp && installInstructions ? (
+          <Sheet
+            key="install-help"
+            label={installInstructions.title}
+            onClose={() => setShowInstallHelp(false)}
+            className="flex max-h-[min(80dvh,42rem)] flex-col overflow-hidden"
+          >
+            <div className="overflow-y-auto p-6 pb-2">
+              <h2 className="text-xl font-bold">{installInstructions.title}</h2>
+              {installInstructions.steps ? (
+                <ol className="mt-5 space-y-5">
+                  {installInstructions.steps.map((step, index) => {
+                    const Icon = INSTALL_STEP_ICONS[step.icon];
+                    return (
+                      <li key={`${step.cue}-${index}`} className="flex items-start gap-4">
+                        <Icon size={20} className="mt-0.5 shrink-0 text-accent-red" />
+                        <div>
+                          <p className="font-semibold">{index + 1}. {step.cue}</p>
+                          <p className="mt-0.5 text-sm leading-relaxed text-ui-gray">{step.detail}</p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : installInstructions.body ? (
+                <p className="mt-3 whitespace-pre-line leading-relaxed text-ui-gray">{installInstructions.body}</p>
+              ) : null}
+            </div>
+            <div className="p-6 pt-4">
+              <button type="button" onClick={() => setShowInstallHelp(false)} className="btn min-h-12 w-full">
+                Close
+              </button>
+            </div>
+          </Sheet>
+        ) : null}
       </AnimatePresence>
 
       <AnimatePresence>
-        {toast && (
+        {showIosSafelightAdvice ? (
           <motion.div
-            key={toast.id}
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className="fixed left-4 right-4 top-18 z-[60] md:left-auto md:right-6 md:top-6 md:w-[24rem]"
+            exit={{ opacity: 0, y: -12, transition: { duration: 0.14 } }}
+            transition={SETTLE}
+            className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+4rem)] z-[65] landscape:hidden"
+            role="status"
           >
-            <div
-              className={cn(
-                'rounded-2xl border px-4 py-3 font-mono text-xs uppercase tracking-[0.18em] shadow-lg',
-                toast.tone === 'error'
-                  ? 'border-accent-red/50 bg-black/75 backdrop-blur-2xl text-white shadow-[inset_0_1px_0_rgba(255,0,0,0.08)]'
-                  : 'border-white/[0.08] bg-black/70 backdrop-blur-2xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]',
-              )}
-            >
-              {toast.message}
+            <div className="mx-auto flex max-w-md items-start gap-3 rounded-2xl border border-dark-border bg-dark-panel p-4">
+              <Lamp size={20} className="mt-0.5 shrink-0 text-accent-red" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">iPhone safelight tip</p>
+                <p className="mt-1 text-sm leading-relaxed text-ui-gray">
+                  Rotate to landscape so iOS hides its bright status bar. For the safest setup, also enable iOS Color Tint and lower display brightness.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowIosSafelightAdvice(false)}
+                className="icon-btn -mr-2 -mt-2"
+                aria-label="Dismiss iPhone safelight tip"
+              >
+                <X size={18} />
+              </button>
             </div>
           </motion.div>
-        )}
+        ) : null}
       </AnimatePresence>
+
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[80] flex justify-center"
+      >
+        <AnimatePresence mode="popLayout">
+          {toast ? (
+            <motion.div
+              key={toast.id}
+              initial={{ opacity: 0, y: -24, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -12, transition: { duration: 0.14 } }}
+              transition={SETTLE}
+              className="flex max-w-md items-center gap-3 rounded-2xl border border-dark-border bg-dark-raised px-4 py-3 text-sm font-medium"
+            >
+              {toast.tone === 'error'
+                ? <CircleAlert size={18} className="shrink-0 text-accent-red" />
+                : <Check size={18} className="shrink-0 text-accent-red" />}
+              {toast.message}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
     </div>
+    </MotionConfig>
   );
 }
 
-function ViewLoader({ label, detail }: { label: string; detail?: string }) {
+/** In-flow message at the top of a page: it moves content down, never covers it. */
+function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="w-full max-w-2xl utilitarian-border bg-dark-panel p-8 text-center space-y-3">
-      <p className="mono-label text-white">{label}</p>
-      {detail ? <p className="text-sm text-ui-gray">{detail}</p> : null}
+    <motion.div {...reveal} className="shrink-0" aria-live="polite">
+      <div className="panel mb-5 flex flex-wrap items-start gap-x-4 gap-y-3 p-4">{children}</div>
+    </motion.div>
+  );
+}
+
+function ViewLoader({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="w-full space-y-5">
+      <div className="skeleton h-9 w-44" />
+      <div className="skeleton h-40 w-full" />
+      <div className="skeleton h-24 w-full" />
     </div>
   );
 }

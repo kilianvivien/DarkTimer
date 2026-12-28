@@ -54,7 +54,7 @@ describe('SearchableField', () => {
 
     expect(input).toHaveValue('Custom Soup');
     expect(screen.getByText(/keep typing to use a custom value/i)).toBeInTheDocument();
-    expect(input).toHaveClass('utilitarian-input');
+    expect(input).toHaveClass('input-field');
     expect(input).toHaveClass('mobile-form-control-inline');
   });
 });

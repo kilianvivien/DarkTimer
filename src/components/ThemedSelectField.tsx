@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 
 interface ThemedSelectFieldProps {
@@ -33,7 +34,7 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
     const rect = containerRef.current?.getBoundingClientRect();
     if (rect) {
       const spaceBelow = window.innerHeight - rect.bottom;
-      setOpensUp(spaceBelow < 180 && rect.top > spaceBelow);
+      setOpensUp(spaceBelow < 300 && rect.top > spaceBelow);
     }
     setActiveIndex(preferredIndex);
     setIsOpen(true);
@@ -71,8 +72,8 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
   }, [activeIndex, isOpen]);
 
   return (
-    <div ref={containerRef} className="min-w-0 space-y-1">
-      <span id={labelId} className="mono-label block">{label}</span>
+    <div ref={containerRef} className="min-w-0 space-y-1.5">
+      <span id={labelId} className="field-label block">{label}</span>
       <div className="relative">
         <button
           ref={triggerRef}
@@ -97,7 +98,7 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
               openMenu(selectedIndex);
             }
           }}
-          className="utilitarian-input mobile-form-control-compact flex w-full items-center justify-between gap-2 bg-dark-panel px-3 py-2 text-left"
+          className="input-field mobile-form-control-compact flex w-full items-center justify-between gap-2 text-left"
           aria-expanded={isOpen}
           aria-haspopup="listbox"
           aria-controls={listboxId}
@@ -111,12 +112,15 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
         </button>
 
         {isOpen ? (
-          <div
+          <motion.div
+            initial={{ opacity: 0, y: opensUp ? 6 : -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
             id={listboxId}
             role="listbox"
             aria-labelledby={labelId}
             className={cn(
-              'absolute right-0 z-30 max-h-64 min-w-full overflow-y-auto border border-dark-border bg-dark-panel shadow-[0_12px_24px_rgba(0,0,0,0.65)]',
+              'absolute right-0 z-30 max-h-64 min-w-full overflow-y-auto rounded-xl border border-dark-border bg-dark-panel p-1 shadow-2xl shadow-black',
               opensUp ? 'bottom-full mb-2' : 'top-full mt-2',
             )}
           >
@@ -155,9 +159,9 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
                     }
                   }}
                   className={cn(
-                    'press-feedback flex w-full items-center justify-between gap-3 px-4 py-3 text-left font-mono text-sm transition-colors',
+                    'press-feedback flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
                     selected
-                      ? 'bg-accent-red/10 text-white'
+                      ? 'bg-dark-raised text-white'
                       : 'text-ui-gray hover:bg-white/5 hover:text-white',
                   )}
                 >
@@ -166,7 +170,7 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
                 </button>
               );
             })}
-          </div>
+          </motion.div>
         ) : null}
       </div>
     </div>

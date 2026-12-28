@@ -1,14 +1,26 @@
 @import "tailwindcss";
 
+/* Bundled so numerals look the same offline. Variable weight and width. */
+@font-face {
+  font-family: "Archivo";
+  src: url("./assets/fonts/archivo-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  
+  --font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
+
+  --color-white: #f5f4f2;
   --color-dark-bg: #000000;
-  --color-dark-panel: #0a0a0a;
-  --color-dark-border: #1a1a1a;
-  --color-accent-red: #ff0000;
-  --color-ui-gray: #888888;
+  --color-dark-panel: #141313;
+  --color-dark-raised: #232121;
+  --color-dark-border: #312e2e;
+  --color-accent-red: #ff4a36;
+  --color-ui-gray: #aaa5a3;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
@@ -26,8 +38,9 @@
   :root[data-theme="safelight"] {
     --color-white: #ff2b2b;
     --color-ui-gray: #ef3535;
-    --color-dark-panel: #0a0202;
-    --color-dark-border: #2b0808;
+    --color-dark-panel: #120303;
+    --color-dark-raised: #2a0707;
+    --color-dark-border: #3d0b0b;
     --color-accent-red: #ff1a1a;
     /* Status colors (completed, partial, warnings) would otherwise stay green and amber. */
     --color-emerald-300: #ff2b2b;
@@ -105,49 +118,130 @@
   }
 }
 
-.mono-label {
-  @apply font-mono text-xs uppercase tracking-[0.15em] text-ui-gray;
+@layer components {
+  .field-label {
+    @apply text-sm font-medium text-ui-gray;
+  }
+
+  .panel {
+    @apply rounded-2xl border border-transparent bg-dark-panel;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-transparent bg-dark-raised px-4 py-2 text-sm font-semibold text-white;
+  }
+
+  .btn-primary {
+    @apply bg-accent-red text-black;
+  }
+
+  .btn-quiet {
+    @apply bg-transparent text-ui-gray;
+  }
+
+  .btn-danger {
+    @apply border-accent-red/50 bg-transparent text-accent-red;
+  }
+
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .icon-btn {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ui-gray;
+  }
+
+  .badge {
+    @apply inline-flex shrink-0 items-center gap-1 rounded-md bg-dark-raised px-2 py-0.5 text-xs font-medium text-ui-gray;
+  }
+
+  .input-field {
+    @apply rounded-xl border border-dark-border bg-dark-panel px-3.5 py-2 focus:border-accent-red focus:outline-none;
+    min-height: 48px;
+    font-size: 1rem;
+    transition: border-color 160ms ease;
+  }
+
+  .panel .input-field {
+    background: var(--color-dark-bg);
+  }
+
+  .input-field::placeholder {
+    color: var(--color-ui-gray);
+    opacity: 0.75;
+  }
+
+  @media (hover: hover) {
+    .btn:not(:disabled):hover {
+      filter: brightness(1.18);
+    }
+
+    .btn-quiet:hover,
+    .icon-btn:hover {
+      color: var(--color-white);
+      background: var(--color-dark-raised);
+    }
+  }
 }
 
-.utilitarian-border {
-  @apply border border-dark-border;
-}
-
-.utilitarian-button {
-  @apply px-4 py-2 border border-dark-border hover:border-white transition-all font-mono text-xs uppercase tracking-widest;
-}
-
-.utilitarian-button,
+/*
+ * Press feedback goes down fast and settles back slowly, so a tap with wet
+ * gloves reads as registered straight away.
+ */
+.btn,
+.icon-btn,
 .press-feedback {
-  transform: translateZ(0);
   transition:
-    transform 160ms ease,
-    filter 160ms ease,
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease,
-    opacity 160ms ease;
+    transform 380ms var(--ease-out),
+    filter 200ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease,
+    opacity 200ms ease;
   touch-action: manipulation;
 }
 
+.btn:not(:disabled):active,
+.icon-btn:not(:disabled):active,
+.press-feedback:not(:disabled):active {
+  filter: brightness(1.15);
+  transition-duration: 60ms;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .utilitarian-button:active,
-  .press-feedback:active {
-    transform: scale(0.985);
-    filter: brightness(1.08);
+  .btn:not(:disabled):active,
+  .press-feedback:not(:disabled):active {
+    transform: scale(0.97);
+  }
+
+  .icon-btn:not(:disabled):active {
+    transform: scale(0.9);
+  }
+
+  /* Present only while the theme flips, so ordinary updates stay instant. */
+  .theme-fade *,
+  .theme-fade *::before {
+    transition:
+      color 320ms ease,
+      background-color 320ms ease,
+      border-color 320ms ease,
+      stroke 320ms ease,
+      fill 320ms ease !important;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .utilitarian-button:active,
-  .press-feedback:active {
-    filter: brightness(1.05);
-  }
+/* Numerals share one width so running times never jitter. */
+.nums {
+  font-variant-numeric: tabular-nums;
 }
 
-.utilitarian-input {
-  @apply bg-transparent border border-dark-border px-4 py-2 focus:outline-none focus:border-accent-red transition-all font-mono;
-  font-size: 1rem;
+.display-nums {
+  font-variant-numeric: tabular-nums;
+  font-stretch: 112%;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
 }
 
 .mobile-form-control-inline {
@@ -193,13 +287,10 @@
 }
 
 @media (min-width: 768px) {
-  .utilitarian-input,
-  .mobile-form-control-inline {
-    font-size: 0.875rem;
-  }
-
+  .input-field,
+  .mobile-form-control-inline,
   .mobile-form-control-compact {
-    font-size: 0.75rem;
+    font-size: 0.9375rem;
   }
 }
 
@@ -241,9 +332,9 @@
     flex-direction: column;
     align-items: center;
     gap: 0.125rem;
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--color-dark-border);
     border-radius: 1.75rem;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--color-dark-panel);
     padding: 0.375rem;
     box-shadow: 0 18px 55px rgba(0, 0, 0, 0.55);
     backdrop-filter: blur(24px);
@@ -267,6 +358,15 @@
   .app-shell {
     /* Keep the floating rail clear of content, including the iPhone notch inset. */
     padding-left: calc(env(safe-area-inset-left) + 6rem);
+  }
+
+  .start-bar {
+    position: static;
+  }
+
+  /* The action buttons float over the top right corner here. */
+  .app-main {
+    padding-top: 4rem;
   }
 
   .tablet-landscape-rail-brand {
@@ -297,7 +397,7 @@
     margin: auto;
   }
 
-  .tablet-landscape-main-rail > button span {
+  .tablet-landscape-main-rail > button .nav-label {
     display: none;
   }
 
@@ -316,77 +416,6 @@
   .tablet-landscape-rail-actions > a {
     width: 44px;
   }
-
-  .timer-main {
-    min-width: 0;
-    padding: 1rem 1.25rem;
-    gap: 0.5rem;
-  }
-
-  .timer-sidebar {
-    width: 13.25rem;
-    min-width: 13.25rem;
-    padding: 0.75rem;
-    padding-bottom: 4.5rem;
-    gap: 0.5rem;
-    overflow-y: auto;
-  }
-
-  .timer-agitation {
-    padding: 0.625rem 0.75rem;
-  }
-
-  .timer-controls {
-    gap: 0.375rem;
-  }
-
-  .timer-controls > button {
-    padding-top: 0.5rem;
-    padding-bottom: 0.5rem;
-  }
-
-  .timer-icon-controls {
-    display: grid;
-    grid-template-columns: repeat(3, 44px);
-    justify-content: center;
-    gap: 0.25rem;
-  }
-
-  .timer-icon-controls > button {
-    width: 44px;
-    height: 44px;
-    /* Theme variable, not a fixed white, so safelight mode recolors the icons. */
-    color: var(--color-white);
-  }
-
-  .timer-icon-controls > button > svg {
-    opacity: 0.78;
-    display: block;
-    flex: none;
-  }
-
-  .timer-upcoming {
-    display: none;
-  }
-
-  .timer-immersive-exit {
-    position: fixed;
-    right: max(env(safe-area-inset-right), 0.5rem);
-    bottom: max(env(safe-area-inset-bottom), 0.5rem);
-    z-index: 80;
-    padding-top: 0;
-  }
-}
-
-.red-glow {
-  text-shadow: 0 0 8px rgba(255, 0, 0, 0.4);
-}
-
-.red-glow-strong {
-  text-shadow:
-    0 0 20px rgba(255, 0, 0, 0.8),
-    0 0 40px rgba(255, 0, 0, 0.45),
-    0 0 70px rgba(255, 0, 0, 0.22);
 }
 
 ::-webkit-scrollbar {
@@ -399,46 +428,184 @@
   @apply bg-dark-border;
 }
 
-/* Keep the phase and its cues in view when the screen is short. */
+/*
+ * Timer. The dial is sized from the viewport so phase, time, next cue and the
+ * main button always share one screen.
+ */
 .timer-shell {
+  --dial: min(78vw, 34dvh, 24rem, var(--stage));
+  --stage: 100vw;
   overflow-wrap: anywhere;
 }
-.timer-shell:fullscreen, .timer-shell.fixed {
+
+.timer-shell[data-immersive="true"] {
+  --dial: min(86vw, 45dvh, 34rem);
   overflow-y: auto;
 }
-.timer-main [role="timer"] {
-  font-size: min(20vw, 14dvh, 8rem);
+
+/* Beside the recipe card the panel, not the viewport, limits the dial. */
+.timer-main {
+  container-type: inline-size;
 }
-@media (max-height: 850px) {
-  .timer-main, .timer-sidebar {
-    padding: .75rem;
-    gap: .5rem;
+
+@supports (width: 1cqw) {
+  .timer-shell {
+    --stage: 100cqw;
   }
-  .timer-main > *, .timer-sidebar > * {
-    margin-block: 0;
+}
+
+.timer-dial {
+  position: relative;
+  width: var(--dial);
+  height: var(--dial);
+  flex: none;
+}
+
+.timer-time {
+  font-size: calc(var(--dial) * 0.255);
+}
+
+.timer-time[data-long="true"] {
+  font-size: calc(var(--dial) * 0.2);
+}
+
+.timer-arc {
+  transition:
+    stroke-dashoffset 500ms var(--ease-out),
+    stroke 300ms ease;
+}
+
+/* One linear second per tick turns whole-second updates into a steady sweep. */
+.timer-arc[data-running="true"] {
+  transition:
+    stroke-dashoffset 1s linear,
+    stroke 300ms ease;
+}
+
+.timer-segment {
+  transition: transform 1s linear;
+}
+
+@keyframes agitate-breathe {
+  0%, 100% { opacity: 0.08; }
+  50% { opacity: 0.26; }
+}
+
+.timer-agitate-glow {
+  animation: agitate-breathe 1.25s ease-in-out infinite;
+}
+
+@media (orientation: portrait) and (max-height: 720px) {
+  .timer-shell[data-immersive="true"] {
+    --dial: min(76vw, 34dvh);
   }
-  .timer-main button, .timer-agitation {
-    padding-block: .5rem;
+
+  .timer-main {
+    gap: 0.5rem;
+    padding-block: 0.5rem;
   }
-  .timer-upcoming {
+
+  .timer-sidebar {
+    gap: 0.625rem;
+    padding-block: 0.5rem;
+  }
+
+  .timer-agitation-detail,
+  .timer-icon-label {
     display: none;
   }
 }
-@media (orientation: landscape) and (max-height: 600px) {
-  .timer-sidebar {
-    overflow-y: auto;
-    padding-bottom: 4.5rem;
+
+@media (orientation: landscape) {
+  .timer-shell {
+    --dial: min(56dvh, 42vw, 28rem, var(--stage));
   }
-  .timer-main [role="timer"] {
-    padding-block: .25rem;
-  }
-  .timer-main {
-    justify-content: safe center;
+
+  .timer-shell[data-immersive="true"] {
+    --dial: min(66dvh, 50vw, 44rem);
   }
 }
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .timer-shell,
+  .timer-shell[data-immersive="true"] {
+    --dial: min(54dvh, 42vw);
+  }
+
+  .timer-main {
+    padding-block: 0.25rem;
+    gap: 0.25rem;
+  }
+
+  .timer-main h1 {
+    font-size: 1.375rem;
+  }
+
+  .timer-sidebar {
+    padding: 0.75rem;
+    gap: 0.625rem;
+    justify-content: safe center;
+    overflow-y: auto;
+  }
+
+  .timer-icon-label,
+  .timer-upcoming,
+  .timer-agitation-detail {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) and (orientation: portrait) {
+  .timer-start-pinned {
+    position: fixed;
+    right: 1rem;
+    bottom: max(env(safe-area-inset-bottom), 1rem);
+    left: 1rem;
+    z-index: 30;
+    width: auto;
+    box-shadow: 0 0 0 1rem var(--color-dark-bg);
+    clip-path: inset(-1rem -1rem -2rem);
+  }
+}
+
+/* Run controls use the native dialog, which only needs an entrance. */
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+.run-dialog[open] {
+  animation: dialog-in 280ms var(--ease-out);
+}
+
+.run-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.75);
+  animation: fade-in 200ms ease;
+}
+
+@keyframes shimmer {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+.skeleton {
+  border-radius: 0.5rem;
+  background: var(--color-dark-raised);
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
+  }
+
+  .timer-agitate-glow {
+    opacity: 0.22;
+    animation: none;
   }
 }

@@ -95,25 +95,25 @@ export const BackupSection: React.FC = () => {
   };
 
   return (
-    <div className="border border-dark-border p-4 space-y-4">
+    <div className="panel space-y-4 p-4 md:p-5">
       <div className="space-y-1">
-        <p className="mono-label text-white">Backup & restore</p>
-        <p className="text-xs text-ui-gray leading-relaxed">
+        <p className="font-semibold">Backup & restore</p>
+        <p className="text-sm text-ui-gray leading-relaxed">
           Save presets, session history, chemistry batches, and settings to a JSON file, or restore them on another device or browser. API keys are never included.
         </p>
         {isPersistent === false ? (
-          <p className="text-xs text-ui-gray leading-relaxed">
+          <p className="text-sm text-ui-gray leading-relaxed">
             This browser may clear DarkTimer data when storage runs low. Keep a backup of anything you want to keep.
           </p>
         ) : null}
       </div>
 
       {pendingImport ? (
-        <div className="space-y-3 border border-dark-border bg-black/20 p-4">
-          <p className="text-xs font-mono uppercase tracking-[0.18em] text-white">
+        <div className="space-y-3 border-t border-dark-border pt-4">
+          <p className="text-sm text-white">
             Restore this backup?
           </p>
-          <p className="text-xs leading-relaxed text-ui-gray">
+          <p className="text-sm leading-relaxed text-ui-gray">
             {pendingImport.presets.length} presets, {pendingImport.sessions.length} sessions, and {pendingImport.chems.length} chemistry batches will be merged into this device. Matching items are overwritten{pendingImport.settings ? ' and settings are replaced' : ''}; everything else is kept.
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -121,7 +121,7 @@ export const BackupSection: React.FC = () => {
               type="button"
               onClick={() => void handleImport()}
               disabled={isImporting}
-              className="utilitarian-button px-4 py-3 text-xs font-mono uppercase tracking-widest disabled:opacity-60"
+              className="btn min-h-12"
             >
               {isImporting ? 'Restoring…' : 'Yes, Restore'}
             </button>
@@ -129,7 +129,7 @@ export const BackupSection: React.FC = () => {
               type="button"
               onClick={() => setPendingImport(null)}
               disabled={isImporting}
-              className="utilitarian-button px-4 py-3 text-xs font-mono uppercase tracking-widest disabled:opacity-60"
+              className="btn min-h-12"
             >
               Cancel
             </button>
@@ -141,14 +141,14 @@ export const BackupSection: React.FC = () => {
             type="button"
             onClick={() => void handleExport()}
             disabled={isExporting}
-            className="utilitarian-button w-full sm:w-auto px-4 py-3 text-xs font-mono uppercase tracking-widest disabled:opacity-60"
+            className="btn min-h-12 w-full sm:w-auto"
           >
             {isExporting ? 'Exporting…' : 'Export Backup'}
           </button>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="utilitarian-button w-full sm:w-auto px-4 py-3 text-xs font-mono uppercase tracking-widest"
+            className="btn min-h-12 w-full sm:w-auto"
           >
             Restore From File
           </button>
@@ -164,8 +164,8 @@ export const BackupSection: React.FC = () => {
         onChange={(event) => void handleFileSelected(event)}
       />
 
-      {message ? <p className="text-xs font-mono text-ui-gray" role="status">{message}</p> : null}
-      {error ? <p className="text-xs font-mono text-accent-red" role="alert">{error}</p> : null}
+      {message ? <p className="text-sm text-ui-gray" role="status">{message}</p> : null}
+      {error ? <p className="text-sm text-accent-red" role="alert">{error}</p> : null}
     </div>
   );
 };

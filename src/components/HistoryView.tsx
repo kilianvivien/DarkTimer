@@ -1,8 +1,10 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Clock3, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Clock3, XCircle } from 'lucide-react';
 import { EmptyState } from './EmptyState';
+import { ENTER, SETTLE, reveal } from '../lib/motion';
 import { cn, formatTime } from '../lib/utils';
+import { Segmented } from './Segmented';
 import {
   formatTemperature,
   getProcessLabel,
@@ -31,17 +33,17 @@ const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
 const STATUS_META = {
   completed: {
     label: 'Completed',
-    className: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+    className: 'text-emerald-300',
     Icon: CheckCircle2,
   },
   partial: {
     label: 'Partial',
-    className: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+    className: 'text-amber-300',
     Icon: AlertTriangle,
   },
   aborted: {
     label: 'Aborted',
-    className: 'border-accent-red/40 bg-accent-red/10 text-accent-red',
+    className: 'text-accent-red',
     Icon: XCircle,
   },
 } as const;
@@ -84,29 +86,15 @@ export const SessionLogEditor: React.FC<SessionLogEditorProps> = ({ session, onU
 
   return (
     <div className="space-y-3">
-      <p className="mono-label">Negatives</p>
-      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Negative density">
-        {OUTCOME_OPTIONS.map(({ value, label }) => {
-          const selected = session.outcome === value;
-
-          return (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => void save({ outcome: selected ? undefined : value })}
-              className={cn(
-                'utilitarian-button px-3 py-2 text-xs font-mono uppercase tracking-widest',
-                selected && 'bg-white text-black border-white',
-              )}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+      <span className="field-label block">Negatives</span>
+      <Segmented
+        label="Negative density"
+        options={OUTCOME_OPTIONS}
+        value={session.outcome}
+        onChange={(value) => void save({ outcome: session.outcome === value ? undefined : value })}
+      />
       <div className="space-y-2">
-        <label htmlFor={notesId} className="mono-label">Roll Notes</label>
+        <label htmlFor={notesId} className="field-label">Roll Notes</label>
         <textarea
           id={notesId}
           value={notes}
@@ -118,12 +106,12 @@ export const SessionLogEditor: React.FC<SessionLogEditorProps> = ({ session, onU
           }}
           rows={3}
           placeholder="How did the negatives turn out? What would you change next time?"
-          className="utilitarian-input w-full resize-y"
+          className="input-field w-full resize-y"
         />
       </div>
-      {notes.trim() !== (session.logNotes ?? '').trim() && <p className="text-xs">Unsaved edits</p>}
-      {retry && <button className="utilitarian-button" onClick={() => void save(retry)}>Retry</button>}
-      {error ? <p className="text-xs font-mono text-accent-red" role="alert">{error}</p> : null}
+      {notes.trim() !== (session.logNotes ?? '').trim() && <p className="text-sm">Unsaved edits</p>}
+      {retry && <button className="btn" onClick={() => void save(retry)}>Retry</button>}
+      {error ? <p className="text-sm text-accent-red" role="alert">{error}</p> : null}
     </div>
   );
 };
@@ -148,24 +136,20 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         icon={Clock3}
         title="No session history yet"
         subtitle="Run a development timer to build a local record of completed, partial, and aborted sessions."
-        className="max-w-3xl"
-      />
+              />
     );
   }
 
   return (
-    <section
-      aria-label="Session history"
-      className="grid w-full max-w-3xl grid-cols-1 gap-4 md:max-w-5xl md:grid-cols-2 md:items-start"
-    >
-      <div className="grid gap-3 md:col-span-2 sm:grid-cols-2">
-        <input className="utilitarian-input min-w-0" type="search" aria-label="Filter by film" placeholder="Filter by film"
+    <section aria-label="Session history" className="w-full space-y-3">
+      <div className="grid grid-cols-2 gap-2">
+        <input className="input-field min-w-0" type="search" aria-label="Filter by film" placeholder="Film"
           value={film} onChange={event => { setFilm(event.target.value); setLimit(24); }} />
-        <input className="utilitarian-input min-w-0" type="search" aria-label="Filter by developer" placeholder="Filter by developer"
+        <input className="input-field min-w-0" type="search" aria-label="Filter by developer" placeholder="Developer"
           value={developer} onChange={event => { setDeveloper(event.target.value); setLimit(24); }} />
       </div>
-      {!filtered.length && <p role="status">No matching sessions</p>}
-      <AnimatePresence initial={false}>
+      {!filtered.length && <p role="status" className="py-8 text-center text-ui-gray">No matching sessions</p>}
+      <AnimatePresence initial={false} mode="popLayout">
         {filtered.slice(0, limit).map((session) => {
           const expanded = expandedId === session.id;
           const status = STATUS_META[session.status];
@@ -175,126 +159,99 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           return (
             <motion.article
               key={session.id}
-              layout
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              className="utilitarian-border bg-dark-panel overflow-hidden [overflow-wrap:anywhere]"
+              layout="position"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.12 } }}
+              transition={{ ...ENTER, layout: SETTLE }}
+              className="panel overflow-hidden [overflow-wrap:anywhere]"
             >
               <button
                 type="button"
                 onClick={() => setExpandedId((current) => (current === session.id ? null : session.id))}
-                className="press-feedback flex w-full items-start justify-between gap-4 p-4 text-left md:p-5"
+                className="press-feedback flex w-full items-center gap-4 p-4 text-left md:px-5"
                 aria-expanded={expanded}
               >
-                <div className="min-w-0 space-y-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-lg font-bold uppercase tracking-tight text-white">
-                        {session.recipe.film}
-                      </h3>
-                      <span className={cn('inline-flex items-center gap-1 border px-2 py-1 text-[10px] font-mono uppercase tracking-[0.18em]', status.className)}>
-                        <StatusIcon size={12} />
-                        {status.label}
-                      </span>
-                      {session.outcome ? (
-                        <span className="inline-flex items-center border border-dark-border px-2 py-1 text-[10px] font-mono uppercase tracking-[0.18em] text-ui-gray">
-                          {OUTCOME_LABELS[session.outcome]}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-accent-red">
-                      {session.recipe.developer} • {session.recipe.dilution} • ISO {session.recipe.iso}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-mono uppercase tracking-widest text-ui-gray">
+                <StatusIcon size={22} className={cn('shrink-0', status.className)} aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <h3 className="text-lg font-bold leading-tight tracking-tight">{session.recipe.film}</h3>
+                  <span className="mt-0.5 block text-sm text-ui-gray">
+                    {session.recipe.developer}{session.recipe.dilution !== 'N/A' ? ` ${session.recipe.dilution}` : ''}, ISO {session.recipe.iso}
+                  </span>
+                  <span className="nums mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ui-gray">
+                    <span className={cn('font-medium', status.className)}>{status.label}</span>
+                    {session.outcome ? <span className="badge">{OUTCOME_LABELS[session.outcome]}</span> : null}
                     <span>{DATE_FORMATTER.format(session.startTime)}</span>
-                    <span>{formatTime(durationSeconds)}</span>
-                    <span>{session.phasesCompleted}/{session.recipe.phases.length} phases</span>
-                    <span>{getProcessLabel(session.recipe.processMode)}</span>
-                  </div>
-                </div>
-
-                <div className="mt-1 shrink-0 text-ui-gray">
-                  {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                </div>
+                  </span>
+                </span>
+                <span className="nums hidden shrink-0 text-right text-sm text-ui-gray sm:block">
+                  <span className="display-nums block text-xl text-white">{formatTime(durationSeconds)}</span>
+                  <span>{session.phasesCompleted}/{session.recipe.phases.length} phases</span>
+                </span>
+                <ChevronDown
+                  size={20}
+                  className={cn('shrink-0 text-ui-gray transition-transform duration-300', expanded && 'rotate-180')}
+                />
               </button>
 
               <AnimatePresence initial={false}>
                 {expanded ? (
-                  <motion.div
-                    key="details"
-                    layout
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2, ease: 'easeInOut' }}
-                    className="overflow-hidden border-t border-dark-border"
-                  >
-                    <div className="space-y-5 p-4 md:p-5">
-                      <div className="grid gap-4 text-xs font-mono uppercase tracking-widest text-ui-gray md:grid-cols-2">
-                        <div className="space-y-1">
-                          <p className="mono-label">Started</p>
-                          <p>{DATE_FORMATTER.format(session.startTime)}</p>
-                        </div>
-                        <div className="space-y-1">
-                          <p className="mono-label">Finished</p>
-                          <p>{DATE_FORMATTER.format(session.endTime)}</p>
-                        </div>
-                        <div className="space-y-1">
-                          <p className="mono-label">Elapsed including pauses</p>
-                          <p>{formatTime(durationSeconds)}</p>
-                        </div>
-                        <div className="space-y-1">
-                          <p className="mono-label">Temperature</p>
-                          <p>{formatTemperature(session.recipe.tempC)}</p>
-                        </div>
-                      </div>
+                  <motion.div key="details" {...reveal}>
+                    <div className="space-y-6 border-t border-dark-border p-4 md:p-5">
+                      <dl className="nums grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
+                        {[
+                          ['Started', DATE_FORMATTER.format(session.startTime)],
+                          ['Finished', DATE_FORMATTER.format(session.endTime)],
+                          ['Elapsed including pauses', formatTime(durationSeconds)],
+                          ['Temperature', formatTemperature(session.recipe.tempC)],
+                          ['Process', getProcessLabel(session.recipe.processMode)],
+                          ['Phases finished', `${session.phasesCompleted} of ${session.recipe.phases.length}`],
+                        ].map(([term, detail]) => (
+                          <div key={term}>
+                            <dt className="text-ui-gray">{term}</dt>
+                            <dd className="mt-0.5 font-medium">{detail}</dd>
+                          </div>
+                        ))}
+                      </dl>
 
-                      <div className="space-y-3">
-                        <p className="mono-label">Phases</p>
-                        {session.run ? <div className="text-sm space-y-1">
+                      <div>
+                        <h4 className="font-bold">Phases</h4>
+                        {session.run ? <div className="nums mt-1 space-y-0.5 text-sm text-ui-gray">
                           <p>Base → Scheduled · +{formatTime(session.run.compensationAddedSeconds)} reuse</p>
                           <p>{session.run.batch?.label ?? 'No batch recorded'}</p>
                           {session.run.trackingWarning && <p>{session.run.trackingWarning}</p>}
-                        </div> : <p className="text-sm">Base recipe only · actual schedule and batch unknown</p>}
-                        <div className="space-y-2">
+                        </div> : <p className="mt-1 text-sm text-ui-gray">Base recipe only · actual schedule and batch unknown</p>}
+                        <ol className="mt-3 divide-y divide-dark-border">
                           {session.recipe.phases.map((phase, index) => (
-                            <div
-                              key={`${session.id}-${phase.name}-${index}`}
-                              className="flex items-start justify-between gap-3 border border-dark-border bg-black/20 px-3 py-2"
-                            >
-                              <div className="min-w-0 space-y-1">
-                                <p className="text-xs font-mono uppercase tracking-widest text-white">
-                                  {phase.name}
-                                </p>
+                            <li key={`${session.id}-${phase.name}-${index}`} className="flex items-start justify-between gap-3 py-2.5">
+                              <div className="min-w-0">
+                                <p className="font-medium">{phase.name}</p>
                                 {session.run?.outcomes.filter(event => event.index === index).map((event, i) =>
-                                  <p key={i} className="text-xs text-ui-gray">{event.action} at {formatTime(event.elapsed)}</p>)}
+                                  <p key={i} className="nums text-sm text-ui-gray">{event.action} at {formatTime(event.elapsed)}</p>)}
                                 {phase.agitation ? (
-                                  <p className="text-xs leading-relaxed text-ui-gray">{phase.agitation}</p>
+                                  <p className="text-sm text-ui-gray">{phase.agitation}</p>
                                 ) : null}
                               </div>
-                              <span className="shrink-0 text-xs font-mono uppercase tracking-widest text-ui-gray">
+                              <span className="nums shrink-0 font-medium">
                                 {formatTime(phase.duration)}
                                 {session.run?.timerPhases[index] && ' → ' + formatTime(session.run.timerPhases[index].duration)}
                               </span>
-                            </div>
+                            </li>
                           ))}
-                        </div>
+                        </ol>
                       </div>
 
                       {session.recipe.notes ? (
-                        <div className="space-y-1">
-                          <p className="mono-label">Recipe Notes</p>
-                          <p className="text-sm leading-relaxed text-ui-gray">{session.recipe.notes}</p>
+                        <div className="text-sm">
+                          <p className="text-ui-gray">Recipe Notes</p>
+                          <p className="mt-0.5 leading-relaxed">{session.recipe.notes}</p>
                         </div>
                       ) : null}
 
                       {session.recipe.source ? (
-                        <div className="space-y-1">
-                          <p className="mono-label">Source</p>
-                          <p className="text-sm leading-relaxed text-ui-gray">{session.recipe.source}</p>
+                        <div className="text-sm">
+                          <p className="text-ui-gray">Source</p>
+                          <p className="mt-0.5 leading-relaxed">{session.recipe.source}</p>
                         </div>
                       ) : null}
 
@@ -304,23 +261,18 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
                       {onRunAgain || onSavePreset ? (
                         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                          {onRunAgain && session.run && <button type="button" className="utilitarian-button px-4 py-3"
-                            onClick={() => onRunAgain(session.recipe, session.run)}>Repeat these times</button>}
+                          {onRunAgain && session.run ? (
+                            <button type="button" className="btn btn-primary min-h-12" onClick={() => onRunAgain(session.recipe, session.run)}>
+                              Repeat these times
+                            </button>
+                          ) : null}
                           {onRunAgain ? (
-                            <button
-                              type="button"
-                              onClick={() => onRunAgain(session.recipe)}
-                              className="utilitarian-button px-4 py-3 text-xs font-mono uppercase tracking-widest"
-                            >
+                            <button type="button" onClick={() => onRunAgain(session.recipe)} className="btn min-h-12">
                               {session.run ? 'Recalculate from recipe' : 'Run Again · base recipe'}
                             </button>
                           ) : null}
                           {onSavePreset ? (
-                            <button
-                              type="button"
-                              onClick={() => void onSavePreset(session.recipe)}
-                              className="utilitarian-button px-4 py-3 text-xs font-mono uppercase tracking-widest"
-                            >
+                            <button type="button" onClick={() => void onSavePreset(session.recipe)} className="btn min-h-12">
                               Save as Preset
                             </button>
                           ) : null}
@@ -334,7 +286,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           );
         })}
       </AnimatePresence>
-      {filtered.length > limit && <button className="utilitarian-button md:col-span-2" onClick={() => setLimit(limit + 24)}>Show more sessions</button>}
+      {filtered.length > limit && <button className="btn min-h-12 w-full" onClick={() => setLimit(limit + 24)}>Show more sessions</button>}
     </section>
   );
 };

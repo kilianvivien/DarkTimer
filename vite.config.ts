@@ -112,7 +112,7 @@ export default defineConfig(() => {
         },
         workbox: {
           cleanupOutdatedCaches: true,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff2}'],
           // iOS fetches launch images itself at install time; precaching all
           // 36 of them would double the SW payload for every platform.
           globIgnores: ['**/splash/**'],

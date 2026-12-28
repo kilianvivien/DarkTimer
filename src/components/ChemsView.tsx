@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Check,
   FlaskConical,
   Pencil,
   Plus,
@@ -10,6 +9,9 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import { ENTER, SETTLE, reveal } from '../lib/motion';
+import { PageHeader } from './PageHeader';
+import { Segmented } from './Segmented';
 import { EmptyState } from './EmptyState';
 import { SearchableField } from './SearchableField';
 import type { StoredChem, ChemType, ChemProcessMode } from '../services/chemTypes';
@@ -54,21 +56,21 @@ const PROCESS_MODE_LABELS: Record<ChemProcessMode, string> = {
   neutral: 'Slide - E6',
 };
 
-const PROCESS_MODE_BUTTON_LABELS: Record<ChemProcessMode, string> = {
-  bw: 'B&W',
-  color: 'Color',
-  neutral: 'Slide',
-};
+const PROCESS_MODE_CHOICES: { value: ChemProcessMode; label: string }[] = [
+  { value: 'bw', label: 'B&W' },
+  { value: 'color', label: 'Color' },
+  { value: 'neutral', label: 'Slide' },
+];
 
 const TYPE_LABELS: Record<ChemType, string> = {
   developer: 'Developer',
   fixer: 'Fixer',
 };
 
-const TYPE_BUTTON_LABELS: Record<ChemType, string> = {
-  developer: 'Dev',
-  fixer: 'Fixer',
-};
+const TYPE_CHOICES: { value: ChemType; label: string }[] = [
+  { value: 'developer', label: 'Developer' },
+  { value: 'fixer', label: 'Fixer' },
+];
 
 interface AddChemFormData {
   name: string;
@@ -118,6 +120,86 @@ function getChemNameOptions(type: ChemType, processMode: ChemProcessMode): Searc
   });
 }
 
+interface ChemFormFieldsProps {
+  form: AddChemFormData;
+  setField: <K extends keyof AddChemFormData>(key: K, value: AddChemFormData[K]) => void;
+}
+
+/** Shared by the add form and the inline editor. */
+const ChemFormFields: React.FC<ChemFormFieldsProps> = ({ form, setField }) => {
+  const nameOptions = useMemo(
+    () => getChemNameOptions(form.type, form.processMode),
+    [form.processMode, form.type],
+  );
+
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="sm:col-span-2">
+        <SearchableField
+          label="Name *"
+          options={nameOptions}
+          placeholder={form.type === 'developer' ? 'e.g. HC-110, Rodinal' : 'e.g. Ilford Rapid Fixer'}
+          value={form.name}
+          onChange={(value) => setField('name', value)}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <span className="field-label block">Type</span>
+        <Segmented label="Type" options={TYPE_CHOICES} value={form.type} onChange={(value) => setField('type', value)} />
+      </div>
+      <div className="space-y-1.5">
+        <span className="field-label block">Process</span>
+        <Segmented
+          label="Process"
+          options={PROCESS_MODE_CHOICES}
+          value={form.processMode}
+          onChange={(value) => setField('processMode', value)}
+        />
+      </div>
+      <label className="block min-w-0 space-y-1.5">
+        <span className="field-label block">Mixed Date *</span>
+        <input
+          type="date"
+          value={form.mixDate}
+          onChange={(e) => setField('mixDate', e.target.value)}
+          className="input-field mobile-form-control-inline w-full"
+          required
+        />
+      </label>
+      <label className="block min-w-0 space-y-1.5">
+        <span className="field-label block">Expiration Date</span>
+        <input
+          type="date"
+          value={form.expirationDate}
+          onChange={(e) => setField('expirationDate', e.target.value)}
+          className="input-field mobile-form-control-inline w-full"
+        />
+      </label>
+      <label className="block space-y-1.5">
+        <span className="field-label block">Capacity (max rolls)</span>
+        <input
+          type="number"
+          value={form.maxRolls}
+          onChange={(e) => setField('maxRolls', e.target.value)}
+          className="input-field mobile-form-control-inline w-full"
+          placeholder="e.g. 24"
+          min="1"
+        />
+      </label>
+      <label className="block space-y-1.5 sm:col-span-2">
+        <span className="field-label block">Notes</span>
+        <textarea
+          value={form.notes}
+          onChange={(e) => setField('notes', e.target.value)}
+          className="input-field mobile-form-control-inline w-full resize-none"
+          rows={2}
+          placeholder="Dilution, batch number, temperature…"
+        />
+      </label>
+    </div>
+  );
+};
+
 interface ChemCardProps {
   chem: StoredChem;
   warning: ChemWarning;
@@ -153,11 +235,6 @@ const ChemCard: React.FC<ChemCardProps> = ({
     notes: chem.notes,
   });
   const [isSaving, setIsSaving] = useState(false);
-  const editNameOptions = useMemo(
-    () => getChemNameOptions(editForm.type, editForm.processMode),
-    [editForm.processMode, editForm.type],
-  );
-
   const setEditField = <K extends keyof AddChemFormData>(key: K, value: AddChemFormData[K]) => {
     setEditForm((prev) => ({ ...prev, [key]: value }));
   };
@@ -184,14 +261,12 @@ const ChemCard: React.FC<ChemCardProps> = ({
 
   return (
     <motion.article
-      layout
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: 10 }}
-      className={cn(
-        'utilitarian-border bg-dark-panel overflow-hidden',
-        warning && !isEditing && 'border-amber-500/40',
-      )}
+      layout="position"
+      initial={{ opacity: 0, scale: 0.97 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.16 } }}
+      transition={{ ...ENTER, layout: SETTLE }}
+      className="panel p-4 md:p-5"
     >
       <AnimatePresence mode="wait" initial={false}>
         {isEditing ? (
@@ -200,132 +275,20 @@ const ChemCard: React.FC<ChemCardProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
+            transition={{ duration: 0.12 }}
             onSubmit={(e) => void handleEditSubmit(e)}
-            className="p-4 md:p-5 space-y-4"
+            className="space-y-5"
           >
-            <div className="flex items-center justify-between gap-3 pb-1">
-              <p className="text-[10px] font-mono uppercase tracking-widest text-accent-red">Editing</p>
-              <button
-                type="button"
-                onClick={() => setIsEditing(false)}
-                className="press-feedback p-1 text-ui-gray hover:text-white transition-colors"
-                aria-label="Cancel edit"
-              >
-                <X size={14} />
+            <h3 className="text-lg font-bold">Edit {chem.name}</h3>
+            <ChemFormFields form={editForm} setField={setEditField} />
+            <div className="flex gap-2">
+              <button type="submit" disabled={isSaving || !editForm.name.trim()} className="btn btn-primary min-h-12 flex-1 sm:flex-none sm:px-8">
+                {isSaving ? 'Saving…' : 'Save Changes'}
+              </button>
+              <button type="button" onClick={() => setIsEditing(false)} className="btn btn-quiet min-h-12" aria-label="Cancel edit">
+                Cancel
               </button>
             </div>
-
-            {/* Name */}
-            <div className="space-y-1">
-              <SearchableField
-                label="Name *"
-                options={editNameOptions}
-                placeholder={editForm.type === 'developer' ? 'e.g. HC-110, Rodinal' : 'e.g. Ilford Rapid Fixer'}
-                value={editForm.name}
-                onChange={(value) => setEditField('name', value)}
-              />
-            </div>
-
-            {/* Type + Process */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="mono-label">Type</label>
-                <div className="grid grid-cols-2 border border-dark-border">
-                  {(['developer', 'fixer'] as ChemType[]).map((t, i) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setEditField('type', t)}
-                      className={cn(
-                        'press-feedback px-2 py-2 text-[10px] font-mono uppercase tracking-widest transition-colors',
-                        i === 0 ? 'border-r border-dark-border' : '',
-                        editForm.type === t ? 'bg-white text-black' : 'text-ui-gray hover:text-white hover:bg-[#0f0f0f]',
-                      )}
-                      aria-pressed={editForm.type === t}
-                    >
-                      {TYPE_BUTTON_LABELS[t]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="space-y-1">
-                <label className="mono-label">Process</label>
-                <div className="grid grid-cols-3 border border-dark-border">
-                  {(['bw', 'color', 'neutral'] as ChemProcessMode[]).map((p, i) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setEditField('processMode', p)}
-                      className={cn(
-                        'press-feedback px-1 py-2 text-[10px] font-mono uppercase tracking-widest transition-colors',
-                        i < 2 ? 'border-r border-dark-border' : '',
-                        editForm.processMode === p ? 'bg-white text-black' : 'text-ui-gray hover:text-white hover:bg-[#0f0f0f]',
-                      )}
-                      aria-pressed={editForm.processMode === p}
-                    >
-                      {PROCESS_MODE_BUTTON_LABELS[p]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Dates */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1 min-w-0 overflow-hidden">
-                <label className="mono-label">Mixed Date *</label>
-                <input
-                  type="date"
-                  value={editForm.mixDate}
-                  onChange={(e) => setEditField('mixDate', e.target.value)}
-                  className="utilitarian-input mobile-form-control-inline w-full px-2"
-                  required
-                />
-              </div>
-              <div className="space-y-1 min-w-0 overflow-hidden">
-                <label className="mono-label">Expiration Date</label>
-                <input
-                  type="date"
-                  value={editForm.expirationDate}
-                  onChange={(e) => setEditField('expirationDate', e.target.value)}
-                  className="utilitarian-input mobile-form-control-inline w-full px-2"
-                />
-              </div>
-            </div>
-
-            {/* Capacity */}
-            <div className="space-y-1">
-              <label className="mono-label">Capacity (max rolls)</label>
-              <input
-                type="number"
-                value={editForm.maxRolls}
-                onChange={(e) => setEditField('maxRolls', e.target.value)}
-                className="utilitarian-input mobile-form-control-inline w-full md:w-40"
-                placeholder="e.g. 24"
-                min="1"
-              />
-            </div>
-
-            {/* Notes */}
-            <div className="space-y-1">
-              <label className="mono-label">Notes</label>
-              <textarea
-                value={editForm.notes}
-                onChange={(e) => setEditField('notes', e.target.value)}
-                className="utilitarian-input mobile-form-control-inline w-full resize-none"
-                rows={2}
-                placeholder="Dilution, batch number, temperature…"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSaving || !editForm.name.trim()}
-              className="utilitarian-button px-5 py-2.5 w-full sm:w-auto disabled:opacity-60"
-            >
-              {isSaving ? 'Saving…' : 'Save Changes'}
-            </button>
           </motion.form>
         ) : (
           <motion.div
@@ -333,131 +296,92 @@ const ChemCard: React.FC<ChemCardProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="p-4 md:p-5 space-y-3"
+            transition={{ duration: 0.12 }}
           >
-            {/* Header row */}
             <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-base font-bold uppercase tracking-tight text-white truncate">
-                    {chem.name || '—'}
-                  </h3>
-                  <span className="px-2 py-0.5 border border-dark-border text-[10px] font-mono text-ui-gray uppercase shrink-0">
-                    {TYPE_LABELS[chem.type]}
-                  </span>
-                  <span className="px-2 py-0.5 border border-dark-border text-[10px] font-mono text-ui-gray uppercase shrink-0">
-                    {PROCESS_MODE_LABELS[chem.processMode]}
-                  </span>
-                  {warning && (
-                    <span className={cn(
-                      'inline-flex items-center gap-1 px-2 py-0.5 border text-[10px] font-mono uppercase shrink-0',
-                      'border-amber-500/40 bg-amber-500/10 text-amber-300',
-                    )}>
-                      <AlertTriangle size={10} />
-                      {warning === 'rolls' ? 'Roll limit' : 'Expiring soon'}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono uppercase tracking-widest text-ui-gray">
-                  <span>Mixed {DATE_FORMATTER.format(chem.mixDate)}</span>
-                  {chem.expirationDate && (
-                    <span>Expires {DATE_FORMATTER.format(chem.expirationDate)}</span>
-                  )}
-                </div>
+              <div className="min-w-0">
+                <h3 className="text-xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere]">{chem.name || '—'}</h3>
+                <p className="mt-1 text-sm text-ui-gray">
+                  {TYPE_LABELS[chem.type]}, {PROCESS_MODE_LABELS[chem.processMode]}
+                </p>
               </div>
+              <div className="-mr-2 -mt-1 flex shrink-0 items-center">
+                <button type="button" onClick={() => setIsEditing(true)} className="icon-btn" aria-label={`Edit ${chem.name}`} title="Edit">
+                  <Pencil size={18} />
+                </button>
+                <button type="button" onClick={onConfirmDelete} className="icon-btn" aria-label={`Delete ${chem.name}`} title="Delete">
+                  <Trash2 size={18} />
+                </button>
+              </div>
+            </div>
 
-              {/* Actions */}
-              <div className="flex shrink-0 items-center gap-1">
-                {isConfirming ? (
-                  <>
+            {warning ? (
+              <p className="mt-3 flex items-center gap-2 text-sm font-medium text-amber-300">
+                <AlertTriangle size={16} className="shrink-0" />
+                {warning === 'rolls'
+                  ? 'Roll limit reached'
+                  : chem.expirationDate !== null && chem.expirationDate < Date.now() ? 'Expired' : 'Expiring soon'}
+              </p>
+            ) : null}
+
+            <div className="mt-5 flex items-end justify-between gap-4">
+              <p>
+                <span className={cn('display-nums text-4xl', warning === 'rolls' && 'text-amber-300')}>
+                  <motion.span
+                    key={chem.rollCount}
+                    initial={{ opacity: 0.2, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={SETTLE}
+                    className="inline-block"
+                  >
+                    {chem.rollCount}
+                  </motion.span>
+                </span>
+                <span className="nums ml-2 text-ui-gray">
+                  {chem.maxRolls !== null ? `of ${chem.maxRolls} rolls` : chem.rollCount === 1 ? 'roll' : 'rolls'}
+                </span>
+              </p>
+              <button type="button" onClick={onIncrement} className="btn shrink-0" aria-label={`Increment roll count for ${chem.name}`}>
+                <Plus size={18} />
+                Roll
+              </button>
+            </div>
+            {chem.maxRolls !== null ? (
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-dark-border">
+                <motion.div
+                  className={cn('h-full origin-left rounded-full', warning === 'rolls' ? 'bg-amber-400' : 'bg-accent-red')}
+                  initial={false}
+                  animate={{ scaleX: Math.min(1, chem.rollCount / chem.maxRolls) }}
+                  transition={SETTLE}
+                />
+              </div>
+            ) : null}
+
+            <p className="nums mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ui-gray">
+              <span>Mixed {DATE_FORMATTER.format(chem.mixDate)}</span>
+              {chem.expirationDate ? <span>Expires {DATE_FORMATTER.format(chem.expirationDate)}</span> : null}
+            </p>
+            {chem.notes ? <p className="mt-3 text-sm leading-relaxed [overflow-wrap:anywhere]">{chem.notes}</p> : null}
+
+            <AnimatePresence initial={false}>
+              {isConfirming ? (
+                <motion.div {...reveal}>
+                  <div className="mt-4 flex items-center gap-2 border-t border-dark-border pt-3">
+                    <span className="min-w-0 flex-1 text-sm font-medium">Delete this batch?</span>
+                    <button type="button" onClick={onCancelDelete} className="btn btn-quiet" aria-label="Cancel delete">Cancel</button>
                     <button
                       type="button"
                       onClick={onDelete}
                       disabled={isDeleting}
-                      className="press-feedback p-2 text-accent-red hover:text-white transition-colors disabled:opacity-60"
+                      className="btn btn-danger"
                       aria-label={`Confirm delete ${chem.name}`}
-                      title="Confirm Delete"
                     >
-                      <Check size={16} />
+                      Delete
                     </button>
-                    <button
-                      type="button"
-                      onClick={onCancelDelete}
-                      className="press-feedback p-2 text-ui-gray hover:text-white transition-colors"
-                      aria-label="Cancel delete"
-                      title="Cancel"
-                    >
-                      <X size={16} />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setIsEditing(true)}
-                      className="press-feedback p-2 text-ui-gray hover:text-white transition-colors"
-                      aria-label={`Edit ${chem.name}`}
-                      title="Edit"
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onConfirmDelete}
-                      className="press-feedback p-2 text-ui-gray hover:text-accent-red transition-colors"
-                      aria-label={`Delete ${chem.name}`}
-                      title="Delete"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Roll count row */}
-            <div className="flex items-center gap-3 border-t border-dark-border pt-3">
-              <div className="flex-1 space-y-0.5">
-                <p className="text-[10px] font-mono uppercase tracking-widest text-ui-gray">Rolls Developed</p>
-                <p className={cn(
-                  'text-lg font-bold font-mono',
-                  warning === 'rolls' ? 'text-amber-300' : 'text-white',
-                )}>
-                  {chem.rollCount}
-                  {chem.maxRolls !== null && (
-                    <span className="text-ui-gray text-sm font-normal"> / {chem.maxRolls}</span>
-                  )}
-                </p>
-                {chem.maxRolls !== null && (
-                  <div className="h-1 w-full bg-dark-border mt-1.5 rounded-full overflow-hidden">
-                    <div
-                      className={cn(
-                        'h-full rounded-full transition-all',
-                        warning === 'rolls' ? 'bg-amber-400' : 'bg-accent-red',
-                      )}
-                      style={{ width: `${Math.min(100, (chem.rollCount / chem.maxRolls) * 100)}%` }}
-                    />
                   </div>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={onIncrement}
-                className="press-feedback flex items-center gap-1.5 border border-dark-border px-3 py-2 text-[10px] font-mono uppercase tracking-widest text-ui-gray hover:text-white hover:border-white/40 transition-colors shrink-0"
-                aria-label={`Increment roll count for ${chem.name}`}
-                title="Add one roll"
-              >
-                <Plus size={12} />
-                Roll
-              </button>
-            </div>
-
-            {chem.notes && (
-              <p className="text-xs text-ui-gray leading-relaxed border-t border-dark-border pt-3">
-                {chem.notes}
-              </p>
-            )}
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </motion.div>
         )}
       </AnimatePresence>
@@ -477,11 +401,6 @@ export const ChemsView: React.FC<ChemsViewProps> = ({
   const [isAdding, setIsAdding] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const nameOptions = useMemo(
-    () => getChemNameOptions(form.type, form.processMode),
-    [form.processMode, form.type],
-  );
-
   const setField = <K extends keyof AddChemFormData>(key: K, value: AddChemFormData[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
@@ -525,188 +444,69 @@ export const ChemsView: React.FC<ChemsViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-2xl md:max-w-5xl space-y-4">
-      {/* Add button */}
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={() => setShowAddForm((v) => !v)}
-          className={cn(
-            'press-feedback flex items-center gap-2 border px-4 py-2.5 text-xs font-mono uppercase tracking-widest transition-colors',
-            showAddForm
-              ? 'border-white/40 text-white'
-              : 'border-dark-border text-ui-gray hover:text-white hover:border-white/40',
-          )}
-        >
-          {showAddForm ? <X size={14} /> : <Plus size={14} />}
-          {showAddForm ? 'Cancel' : 'Add Chemistry'}
-        </button>
-      </div>
-
-      {/* Add form */}
-      <AnimatePresence>
-        {showAddForm && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2, ease: 'easeInOut' }}
-            className="overflow-hidden"
+    <>
+      <PageHeader
+        title="Chemistry"
+        subtitle="Age and roll count for every bottle on the shelf."
+        action={
+          <button
+            type="button"
+            onClick={() => setShowAddForm((v) => !v)}
+            aria-expanded={showAddForm}
+            className={cn('btn min-h-12', !showAddForm && 'text-accent-red')}
           >
-            <form
-              onSubmit={(e) => void handleAdd(e)}
-              className="utilitarian-border bg-dark-panel p-4 md:p-6 space-y-4 overflow-hidden"
-            >
-              <h3 className="text-sm font-bold uppercase tracking-widest text-white">New Chemistry</h3>
+            {showAddForm ? <X size={18} /> : <Plus size={18} />}
+            {showAddForm ? 'Cancel' : 'Add Chemistry'}
+          </button>
+        }
+      />
 
-              {/* Name */}
-              <div className="space-y-1">
-                <SearchableField
-                  label="Name *"
-                  options={nameOptions}
-                  placeholder={form.type === 'developer' ? 'e.g. HC-110, Rodinal' : 'e.g. Ilford Rapid Fixer'}
-                  value={form.name}
-                  onChange={(value) => setField('name', value)}
+      <div className="w-full">
+        <AnimatePresence initial={false}>
+          {showAddForm ? (
+            <motion.div {...reveal}>
+              <form onSubmit={(e) => void handleAdd(e)} className="panel mb-4 space-y-5 p-4 md:p-6">
+                <h2 className="text-xl font-bold tracking-tight">New batch</h2>
+                <ChemFormFields form={form} setField={setField} />
+                <button
+                  type="submit"
+                  disabled={isAdding || !form.name.trim()}
+                  className="btn btn-primary min-h-12 w-full sm:w-auto sm:px-8"
+                >
+                  {isAdding ? 'Adding…' : 'Add batch'}
+                </button>
+              </form>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        {chems.length === 0 && !showAddForm ? (
+          <EmptyState
+            icon={FlaskConical}
+            title="No chemistry tracked yet"
+            subtitle="Add a developer or fixer to track its age, roll count, and expiration."
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:items-start">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {chems.map((chem) => (
+                <ChemCard
+                  key={chem.id}
+                  chem={chem}
+                  warning={getChemWarning(chem)}
+                  onIncrement={() => void onIncrement(chem.id)}
+                  onUpdate={(patch) => onUpdate(chem.id, patch)}
+                  onDelete={() => void handleDelete(chem.id)}
+                  isDeleting={deletingId === chem.id}
+                  confirmDeleteId={confirmDeleteId}
+                  onConfirmDelete={() => setConfirmDeleteId(chem.id)}
+                  onCancelDelete={() => setConfirmDeleteId(null)}
                 />
-              </div>
-
-              {/* Type + Process */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="mono-label">Type</label>
-                  <div className="grid grid-cols-2 border border-dark-border">
-                    {(['developer', 'fixer'] as ChemType[]).map((t, i) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setField('type', t)}
-                        className={cn(
-                          'press-feedback px-3 py-2.5 text-[10px] font-mono uppercase tracking-widest transition-colors',
-                          i === 0 ? 'border-r border-dark-border' : '',
-                          form.type === t
-                            ? 'bg-white text-black'
-                            : 'text-ui-gray hover:text-white hover:bg-[#0f0f0f]',
-                        )}
-                        aria-pressed={form.type === t}
-                      >
-                        {TYPE_BUTTON_LABELS[t]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="mono-label">Process</label>
-                  <div className="grid grid-cols-3 border border-dark-border">
-                    {(['bw', 'color', 'neutral'] as ChemProcessMode[]).map((p, i) => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => setField('processMode', p)}
-                        className={cn(
-                          'press-feedback px-2 py-2.5 text-[10px] font-mono uppercase tracking-widest transition-colors',
-                          i < 2 ? 'border-r border-dark-border' : '',
-                          form.processMode === p
-                            ? 'bg-white text-black'
-                            : 'text-ui-gray hover:text-white hover:bg-[#0f0f0f]',
-                        )}
-                        aria-pressed={form.processMode === p}
-                      >
-                        {PROCESS_MODE_BUTTON_LABELS[p]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Dates */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-1 min-w-0 overflow-hidden">
-                  <label className="mono-label">Mixed Date *</label>
-                  <input
-                    type="date"
-                    value={form.mixDate}
-                    onChange={(e) => setField('mixDate', e.target.value)}
-                    className="utilitarian-input mobile-form-control-inline w-full px-2"
-                    required
-                  />
-                </div>
-                <div className="space-y-1 min-w-0 overflow-hidden">
-                  <label className="mono-label">Expiration Date</label>
-                  <input
-                    type="date"
-                    value={form.expirationDate}
-                    onChange={(e) => setField('expirationDate', e.target.value)}
-                    className="utilitarian-input mobile-form-control-inline w-full px-2"
-                  />
-                </div>
-              </div>
-
-              {/* Max rolls */}
-              <div className="space-y-1">
-                <label className="mono-label">Capacity (max rolls)</label>
-                <input
-                  type="number"
-                  value={form.maxRolls}
-                  onChange={(e) => setField('maxRolls', e.target.value)}
-                  className="utilitarian-input mobile-form-control-inline w-full md:w-40"
-                  placeholder="e.g. 24"
-                  min="1"
-                />
-              </div>
-
-              {/* Notes */}
-              <div className="space-y-1">
-                <label className="mono-label">Notes</label>
-                <textarea
-                  value={form.notes}
-                  onChange={(e) => setField('notes', e.target.value)}
-                  className="utilitarian-input mobile-form-control-inline w-full resize-none"
-                  rows={2}
-                  placeholder="Dilution, batch number, temperature…"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={isAdding || !form.name.trim()}
-                className="utilitarian-button px-6 py-3 w-full sm:w-auto disabled:opacity-60"
-              >
-                {isAdding ? 'Adding…' : 'Add Chemistry'}
-              </button>
-            </form>
-          </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
         )}
-      </AnimatePresence>
-
-      {/* Chem list */}
-      {chems.length === 0 && !showAddForm ? (
-        <EmptyState
-          icon={FlaskConical}
-          title="No chemistry tracked yet"
-          subtitle="Add a developer or fixer to track its age, roll count, and expiration."
-          className="max-w-2xl"
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
-          <AnimatePresence>
-            {chems.map((chem) => (
-              <ChemCard
-                key={chem.id}
-                chem={chem}
-                warning={getChemWarning(chem)}
-                onIncrement={() => void onIncrement(chem.id)}
-                onUpdate={(patch) => onUpdate(chem.id, patch)}
-                onDelete={() => void handleDelete(chem.id)}
-                isDeleting={deletingId === chem.id}
-                confirmDeleteId={confirmDeleteId}
-                onConfirmDelete={() => setConfirmDeleteId(chem.id)}
-                onCancelDelete={() => setConfirmDeleteId(null)}
-              />
-            ))}
-          </AnimatePresence>
-        </div>
-      )}
-    </div>
+      </div>
+    </>
   );
 };

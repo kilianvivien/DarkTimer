@@ -27,7 +27,7 @@ describe('PresetLibrary', () => {
       />,
     );
 
-    expect(screen.getByText(/your library is empty/i).closest('.utilitarian-border')).toHaveClass('mx-auto');
+    expect(screen.getByText(/your library is empty/i).closest('.panel')).toHaveClass('mx-auto');
   });
 
   it('selects a preset when the card is clicked', async () => {

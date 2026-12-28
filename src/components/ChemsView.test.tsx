@@ -34,7 +34,7 @@ describe('ChemsView', () => {
   it('centers its empty state within the available tablet space', () => {
     renderChemsView();
 
-    expect(screen.getByText(/no chemistry tracked yet/i).closest('.utilitarian-border')).toHaveClass('mx-auto');
+    expect(screen.getByText(/no chemistry tracked yet/i).closest('.panel')).toHaveClass('mx-auto');
   });
 
   it('uses the shared searchable field for new chemistry suggestions', async () => {
@@ -49,7 +49,7 @@ describe('ChemsView', () => {
     await user.type(input, 'C-4');
 
     expect(screen.getByRole('option', { name: 'C-41' })).toBeInTheDocument();
-    expect(input).toHaveClass('utilitarian-input');
+    expect(input).toHaveClass('input-field');
     expect(input).toHaveClass('mobile-form-control-inline');
   });
 

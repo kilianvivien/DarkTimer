@@ -130,7 +130,7 @@ export function getDefaultTempC(
 export function getAgitationLabel(mode: AgitationMode): string {
   switch (mode) {
     case 'every-60s':
-      return '1m';
+      return '1 min';
     case 'every-30s':
       return '30 sec';
     case 'stand':

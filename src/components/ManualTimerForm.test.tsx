@@ -21,13 +21,13 @@ describe('ManualTimerForm', () => {
     expect(screen.getByDisplayValue('Fixer')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Wash')).toBeInTheDocument();
 
-    const developerRow = screen.getByDisplayValue('Developer').closest('.utilitarian-border');
-    const fixerRow = screen.getByDisplayValue('Fixer').closest('.utilitarian-border');
+    const developerRow = screen.getByDisplayValue('Developer').closest('.panel');
+    const fixerRow = screen.getByDisplayValue('Fixer').closest('.panel');
     expect(developerRow).not.toBeNull();
     expect(fixerRow).not.toBeNull();
 
-    const developerAgitation = within(developerRow as HTMLElement).getByRole('button', { name: /agitation 1m/i });
-    const fixerAgitation = within(fixerRow as HTMLElement).getByRole('button', { name: /agitation 1m/i });
+    const developerAgitation = within(developerRow as HTMLElement).getByRole('button', { name: /agitation 1 min/i });
+    const fixerAgitation = within(fixerRow as HTMLElement).getByRole('button', { name: /agitation 1 min/i });
 
     await user.click(developerAgitation);
     await user.click(within(developerRow as HTMLElement).getByRole('option', { name: '30 sec' }));
@@ -131,19 +131,19 @@ describe('ManualTimerForm', () => {
       />,
     );
 
-    const developerRow = screen.getByDisplayValue('Developer').closest('.utilitarian-border');
+    const developerRow = screen.getByDisplayValue('Developer').closest('.panel');
     expect(developerRow).not.toBeNull();
 
     const phaseNameInput = screen.getByDisplayValue('Developer');
     const [minutesInput] = within(developerRow as HTMLElement).getAllByRole('spinbutton');
-    const phaseAgitationSelect = within(developerRow as HTMLElement).getByRole('button', { name: /agitation 1m/i });
+    const phaseAgitationSelect = within(developerRow as HTMLElement).getByRole('button', { name: /agitation 1 min/i });
 
     expect(phaseNameInput).toHaveClass('mobile-form-control-inline');
     expect(minutesInput).toHaveClass('mobile-form-control-inline');
     expect(phaseAgitationSelect).toHaveClass('mobile-form-control-compact');
-    expect(screen.getByRole('combobox', { name: /film stock/i })).toHaveClass('utilitarian-input');
-    expect(screen.getByRole('combobox', { name: /^developer$/i })).toHaveClass('utilitarian-input');
-    expect(screen.getByRole('combobox', { name: /dilution/i })).toHaveClass('utilitarian-input');
+    expect(screen.getByRole('combobox', { name: /film stock/i })).toHaveClass('input-field');
+    expect(screen.getByRole('combobox', { name: /^developer$/i })).toHaveClass('input-field');
+    expect(screen.getByRole('combobox', { name: /dilution/i })).toHaveClass('input-field');
     expect(screen.getByRole('button', { name: /start session/i }).closest('form')).toHaveClass('md:max-w-5xl');
   });
 

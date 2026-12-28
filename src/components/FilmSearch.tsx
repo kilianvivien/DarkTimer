@@ -1,10 +1,14 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
-import { ArrowRightLeft, CircleAlert, ExternalLink, Loader2, RotateCcw, Search, Settings, Sparkles } from 'lucide-react';
+import { ArrowRightLeft, CircleAlert, ExternalLink, Loader2, RotateCcw, Search, Settings, Sparkles, Play } from 'lucide-react';
 import { getDevTimes, type DevResponse } from '../services/ai';
 import { AIRecipeError, type AIErrorCode } from '../services/aiErrors';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { DevRecipe, ProcessMode, formatTemperature, getProcessLabel } from '../services/recipe';
 import { getDefaultTemperatureForMode } from '../services/settings';
+import { ENTER } from '../lib/motion';
+import { formatTime } from '../lib/utils';
+import { PhaseBar } from './PhaseBar';
+import { Segmented } from './Segmented';
 import { ProcessModeSwitch } from './ProcessModeSwitch';
 import { TemperatureInput } from './TemperatureInput';
 import { EmptyState } from './EmptyState';
@@ -373,6 +377,8 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
     }
   };
 
+  const outcomeRef = useRef<HTMLDivElement | null>(null);
+  const reduceMotion = useReducedMotion();
   const pullRefreshLabel = useMemo(() => {
     if (isRefreshing) {
       return `Retrying with ${PROVIDER_LABELS[provider]}`;
@@ -384,6 +390,12 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
 
     return lastSubmittedQuery && canAsk ? `Pull to retry with ${PROVIDER_LABELS[provider]}` : 'Pull to clear';
   }, [isRefreshing, canAsk, lastSubmittedQuery, provider, pullDistance]);
+
+  // Results land below the form, off-screen on phones.
+  useEffect(() => {
+    if (!results && !searchError) return;
+    outcomeRef.current?.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  }, [results, searchError, reduceMotion]);
 
   const handleSearch = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -412,7 +424,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
 
   return (
     <div
-      className="w-full max-w-2xl md:max-w-5xl space-y-8"
+      className="w-full space-y-5 md:max-w-5xl xl:max-w-none"
       aria-label="Recipe search"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -429,7 +441,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
         aria-live="polite"
       >
         <div
-          className={`flex h-full items-end justify-center pb-2 text-[10px] font-mono uppercase tracking-[0.18em] ${
+          className={`flex h-full items-end justify-center pb-2 text-sm font-medium ${
             pullDistance >= REFRESH_THRESHOLD_PX && !isRefreshing ? 'text-white' : 'text-ui-gray'
           }`}
         >
@@ -437,19 +449,9 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
         </div>
       </div>
 
-      <form onSubmit={handleSearch} className="space-y-8">
-        <div className="utilitarian-border bg-dark-panel p-5 md:p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-[1.7fr_0.8fr] gap-4 items-end">
-            <ProcessModeSwitch value={processMode} onChange={handleProcessModeChange} />
-            <div className="space-y-1">
-              <label className="mono-label">Temperature (°C)</label>
-              <TemperatureInput value={tempC} onChange={setTempC} />
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="col-span-2 md:col-span-1 min-w-0">
+      <form onSubmit={handleSearch} className="space-y-4">
+        <div className="panel grid grid-cols-2 gap-4 p-4 md:p-5 lg:grid-cols-4">
+          <div className="col-span-2">
             <SearchableField
               label="Film Stock"
               options={filmOptions}
@@ -464,7 +466,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               }}
             />
           </div>
-          <div className="col-span-2 md:col-span-1 min-w-0">
+          <div className="col-span-2">
             <SearchableField
               label="Developer"
               options={developerOptions}
@@ -473,106 +475,90 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               onChange={setDeveloper}
             />
           </div>
-          <div className="min-w-0">
-            <SearchableField
+          <SearchableField
               label="Dilution"
               options={DILUTION_OPTIONS}
               placeholder="e.g. 1+25"
               value={dilution}
               onChange={setDilution}
             />
-          </div>
           <ThemedSelectField
             label="ISO"
             options={ISO_SELECT_OPTIONS}
             value={String(iso)}
             onChange={(value) => setIso(Number(value))}
           />
+          <ProcessModeSwitch value={processMode} onChange={handleProcessModeChange} />
+          <div className="space-y-1.5">
+            <span className="field-label block">Temperature (°C)</span>
+            <TemperatureInput value={tempC} onChange={setTempC} />
+          </div>
         </div>
 
-        <div className="utilitarian-border bg-dark-panel p-5 md:p-6 space-y-5">
-          <div className="space-y-2">
-            <label className="mono-label">AI Provider</label>
-            <div className="grid grid-cols-2 gap-2">
-              {(['gemini', 'mistral'] as AIProvider[]).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => handleProviderChange(option)}
-                  className={`utilitarian-button px-4 py-3 text-xs font-mono uppercase tracking-widest ${
-                    provider === option ? 'bg-white text-black border-white' : ''
-                  }`}
-                  aria-pressed={provider === option}
-                >
-                  {PROVIDER_LABELS[option]}
-                </button>
-              ))}
+        <button
+          type="submit"
+          disabled={loading || !film.trim() || !developer.trim()}
+          className="btn btn-primary min-h-14 w-full text-base"
+        >
+          {loading ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
+          <span>Find times</span>
+        </button>
+
+        <div className="panel space-y-3 p-4 md:p-5">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+            <div className="min-w-0 flex-1">
+              <h2 className="font-semibold">Ask an AI provider</h2>
+              <p className="mt-0.5 text-sm text-ui-gray">Optional, for combinations the chart does not cover.</p>
             </div>
-            <p className="text-xs text-ui-gray font-mono">
-              Find times stays on this device. Ask sends film, developer, dilution, ISO, process and temperature to {PROVIDER_LABELS[provider]} with chart references. The provider may search the web.
-            </p>
+            <Segmented<AIProvider>
+              label="AI provider"
+              className="md:w-64"
+              value={provider}
+              onChange={handleProviderChange}
+              options={(['gemini', 'mistral'] as AIProvider[]).map((value) => ({ value, label: PROVIDER_LABELS[value] }))}
+            />
+            {canAsk ? (
+              <button
+                type="button"
+                className="btn min-h-12"
+                disabled={loading || !film.trim() || !developer.trim()}
+                onClick={() => void executeSearch(currentQuery, provider)}
+              >
+                <Sparkles size={18} />
+                Ask {PROVIDER_LABELS[provider]}
+              </button>
+            ) : null}
           </div>
-
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              type="submit"
-              disabled={loading || !film.trim() || !developer.trim()}
-              className="flex-1 utilitarian-button bg-white text-black font-bold py-4 hover:bg-accent-red hover:text-white hover:border-accent-red flex items-center justify-center space-x-2 disabled:opacity-50"
-            >
-              {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-              <span>Find times</span>
-            </button>
-            {canAsk && <button type="button" className="flex-1 utilitarian-button py-4"
-              disabled={loading || !film.trim() || !developer.trim()}
-              onClick={() => void executeSearch(currentQuery, provider)}>Ask {PROVIDER_LABELS[provider]}</button>}
-          </div>
-
+          <p className="text-sm leading-relaxed text-ui-gray">
+            Find times stays on this device. Ask sends film, developer, dilution, ISO, process and temperature to {PROVIDER_LABELS[provider]} with chart references. The provider may search the web.
+          </p>
           {isOffline ? (
-            <p className="text-[10px] font-mono text-ui-gray text-center">
+            <p className="text-sm font-medium">
               You&apos;re offline. Search uses cached AI results and the built-in development chart instead of a live lookup.
             </p>
           ) : null}
         </div>
       </form>
 
+      <div ref={outcomeRef} className="scroll-mt-20 space-y-4 empty:hidden">
       {loading ? (
-        <div className="space-y-4">
-          <div className="utilitarian-border bg-dark-panel p-5 md:p-6 space-y-5">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-2">
-                <p className="mono-label text-accent-red">Lookup in progress</p>
-                <h3 className="text-xl font-bold uppercase tracking-tight text-white">
-                  {film.trim() || 'Film'} + {developer.trim() || 'Developer'}
-                </h3>
-                <p className="text-sm leading-relaxed text-ui-gray">
-                  {lastSubmittedQuery ? 'Contacting ' + PROVIDER_LABELS[provider] : 'Checking chart and local cache'}
-                </p>
-              </div>
-              <motion.div
-                aria-hidden="true"
-                className="h-3 w-3 rounded-full bg-accent-red shadow-[0_0_18px_rgba(255,0,0,0.75)]"
-                animate={{ opacity: [0.35, 1, 0.35], scale: [0.9, 1.08, 0.9] }}
-                transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {[0, 1].map((card) => (
-                <div key={card} className="utilitarian-border bg-black/20 p-4 space-y-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-2">
-                      <div className="h-4 w-36 animate-pulse bg-dark-border" />
-                      <div className="h-3 w-28 animate-pulse bg-dark-border" />
-                    </div>
-                    <div className="h-6 w-16 animate-pulse bg-dark-border" />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="h-8 animate-pulse bg-dark-border" />
-                    <div className="h-8 animate-pulse bg-dark-border" />
-                  </div>
+        <div role="status" className="space-y-3">
+          <p className="font-semibold">
+            {lastSubmittedQuery ? `Asking ${PROVIDER_LABELS[provider]}` : 'Checking chart and local cache'}
+            <span className="font-normal text-ui-gray"> for {film.trim() || 'film'} in {developer.trim() || 'developer'}</span>
+          </p>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-hidden="true">
+            {[0, 1].map((card) => (
+              <div key={card} className="panel space-y-4 p-5">
+                <div className="flex justify-between gap-4">
+                  <div className="skeleton h-6 w-36" />
+                  <div className="skeleton h-8 w-20" />
                 </div>
-              ))}
-            </div>
+                <div className="skeleton h-4 w-28" />
+                <div className="skeleton h-1.5 w-full" />
+                <div className="skeleton h-12 w-full" />
+              </div>
+            ))}
           </div>
         </div>
       ) : null}
@@ -582,24 +568,27 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
           icon={Search}
           title="Find a darkroom starting point"
           subtitle="Enter a film and developer to search offline. No key required."
-          className="max-w-2xl"
         />
       ) : null}
 
       {!loading && !results && searchError ? (
-        <div className="utilitarian-border bg-dark-panel p-5 md:p-6 space-y-5">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={ENTER}
+          className="panel space-y-5 p-5 md:p-6"
+        >
           <div className="flex items-start gap-3">
-            <CircleAlert size={18} className="mt-0.5 shrink-0 text-accent-red" />
-            <div className="space-y-2">
-              <p className="mono-label text-accent-red">{lastSubmittedQuery ? 'Live search unavailable' : 'No local match'}</p>
-              <h3 className="text-lg font-bold uppercase tracking-tight text-white">{searchError.title}</h3>
-              <p className="text-sm leading-relaxed text-ui-gray">{searchError.message}</p>
+            <CircleAlert size={22} className="mt-0.5 shrink-0 text-accent-red" />
+            <div className="min-w-0">
+              <h3 className="text-lg font-bold leading-snug">{searchError.title}</h3>
+              <p className="mt-1 leading-relaxed text-ui-gray">{searchError.message}</p>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            {onManual && <button className="utilitarian-button" onClick={() => onManual(currentQuery)}>Use these details in Manual</button>}
-            {!canAsk && !isOffline && <button className="utilitarian-button" onClick={onOpenSettings}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {onManual && <button className="btn" onClick={() => onManual(currentQuery)}>Use these details in Manual</button>}
+            {!canAsk && !isOffline && <button className="btn" onClick={onOpenSettings}>
               {hasEncryptedApiKeys && isVaultLocked ? 'Unlock in Settings' : 'Add a Gemini or Mistral API key in Settings'}
             </button>}
             {lastSubmittedQuery && !isOffline && <>
@@ -607,7 +596,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               type="button"
               onClick={handleRetry}
               disabled={!canAsk || loading}
-              className="utilitarian-button bg-white text-black px-4 py-3 disabled:opacity-50 flex items-center justify-center gap-2"
+              className="btn btn-primary min-h-12"
             >
               <RotateCcw size={14} />
               <span>Retry</span>
@@ -616,64 +605,56 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               type="button"
               onClick={handleAlternateProvider}
               disabled={!lastSubmittedQuery || loading}
-              className="utilitarian-button px-4 py-3 disabled:opacity-50 flex items-center justify-center gap-2"
+              className="btn min-h-12"
             >
               {alternateProviderHasKey ? <ArrowRightLeft size={14} /> : <Settings size={14} />}
               <span>{alternateProviderHasKey ? `Try ${PROVIDER_LABELS[alternateProvider]} Instead` : 'Open Settings'}</span>
             </button>
             </>}
           </div>
-        </div>
+        </motion.div>
       ) : null}
 
       {results ? (
         <motion.div
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={ENTER}
           className="space-y-4"
         >
-          <div className="flex items-center justify-between gap-3">
-            <div className="space-y-1">
-              <p className="mono-label text-accent-red">Recipe candidates</p>
-              <p className="text-sm text-ui-gray">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold tracking-tight">
                 {resultSource === 'chart'
                   ? `Built-in chart found ${chartCount} starting point${chartCount === 1 ? '' : 's'}.`
                   : resultSource === 'cache' ? 'Cached recipes'
                   : `${PROVIDER_LABELS[resultProvider ?? provider]} found ${results.options.length} option${results.options.length === 1 ? '' : 's'}.`}
+              </h2>
+              <p className="mt-1 text-sm text-ui-gray">
+                Verify times with current manufacturer data before processing.
+                {resultSource !== 'chart' && results.confidence ? ` Confidence: ${results.confidence}.` : ''}
               </p>
               {results.options.length > chartCount && resultSource !== 'ai' ? (
-                <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-accent-red">
-                  From cache — may be stale
-                </p>
+                <p className="mt-1 text-sm font-medium text-accent-red">From cache, may be stale</p>
               ) : null}
             </div>
-            {resultSource === 'chart' ? (
-              <span className="border border-dark-border px-3 py-2 text-[10px] font-mono uppercase tracking-[0.18em] text-ui-gray">
-                Offline chart
-              </span>
-            ) : results.confidence ? (
-              <span className="border border-dark-border px-3 py-2 text-[10px] font-mono uppercase tracking-[0.18em] text-ui-gray">
-                Confidence {results.confidence}
-              </span>
-            ) : null}
+            <button type="button" className="btn btn-quiet -mr-2" onClick={() => resetSearchUi(false)}>Clear results</button>
           </div>
 
-          <p className="text-sm text-ui-gray">Verify times with current manufacturer data before processing.</p>
-          <button className="utilitarian-button" onClick={() => resetSearchUi(false)}>Clear results</button>
           {resultSource !== 'chart' && results.webSources && results.webSources.length > 0 ? (
-            <div className="space-y-2 border border-dark-border bg-black/20 px-4 py-3">
-              <p className="mono-label">Web sources checked</p>
-              <ul className="space-y-1">
+            <div>
+              <p className="field-label">Web sources checked</p>
+              <ul className="mt-1">
                 {results.webSources.map((webSource) => (
                   <li key={webSource.url} className="min-w-0">
                     <a
                       href={webSource.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex max-w-full items-center gap-1 text-xs font-mono text-ui-gray hover:text-white"
+                      className="inline-flex max-w-full items-center gap-1.5 py-1.5 text-sm underline decoration-dark-border underline-offset-4 hover:decoration-accent-red"
                     >
                       <span className="truncate">{webSource.title}</span>
-                      <ExternalLink size={10} className="shrink-0" />
+                      <ExternalLink size={14} className="shrink-0" />
                     </a>
                   </li>
                 ))}
@@ -684,76 +665,54 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:items-start">
             {results.options.map((option, index) => {
               const totalDuration = getTotalRecipeDuration(option);
-              const phasePreview = option.phases.slice(0, 3);
 
               return (
-                <article
-                  key={`${option.film}-${option.developer}-${index}`}
-                  className="utilitarian-border bg-dark-panel p-5 md:p-6 space-y-5"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0 space-y-2">
-                      <p className="mono-label">{index < chartCount
-                        ? option.notes.includes('Rough estimate') ? 'Chart estimate' : 'Chart reference'
-                        : resultSource === 'ai' ? 'Live result' : 'Cached result'}</p>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="[overflow-wrap:anywhere] text-xl font-bold uppercase tracking-tight text-white">
-                          {option.film}
-                        </h3>
-                        <span className="border border-dark-border px-2 py-1 text-[10px] font-mono uppercase tracking-[0.18em] text-ui-gray">
-                          ISO {option.iso}
-                        </span>
-                      </div>
-                      <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-accent-red">
-                        {option.developer} • {option.dilution} • {formatTemperature(option.tempC)}
+                <article key={`${option.film}-${option.developer}-${index}`} className="panel p-4 md:p-5">
+                  <p className="text-sm font-medium text-accent-red">
+                    {index < chartCount
+                      ? option.notes.includes('Rough estimate') ? 'Chart estimate' : 'Chart reference'
+                      : resultSource === 'ai' ? 'Live result' : 'Cached result'}
+                  </p>
+                  <div className="mt-1 flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <h3 className="text-xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere]">{option.film}</h3>
+                      <p className="mt-1 text-ui-gray [overflow-wrap:anywhere]">
+                        {option.developer}{option.dilution !== 'N/A' ? ` ${option.dilution}` : ''}
                       </p>
                     </div>
-                    <span className="shrink-0 border border-dark-border px-3 py-2 text-[10px] font-mono uppercase tracking-[0.18em] text-ui-gray">
-                      {getProcessLabel(option.processMode)}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs font-mono uppercase tracking-widest text-ui-gray md:grid-cols-4">
-                    <div className="border border-dark-border bg-black/20 px-3 py-2">
-                      <p className="mono-label">Total Time</p>
-                      <p className="mt-1 text-white">{Math.floor(totalDuration / 60)}m {totalDuration % 60}s</p>
-                    </div>
-                    <div className="border border-dark-border bg-black/20 px-3 py-2">
-                      <p className="mono-label">Phases</p>
-                      <p className="mt-1 text-white">{option.phases.length}</p>
-                    </div>
-                    <div className="border border-dark-border bg-black/20 px-3 py-2">
-                      <p className="mono-label">Source</p>
-                      <p className="mt-1 [overflow-wrap:anywhere] text-white">{option.source || 'Unknown'}</p>
-                    </div>
-                    <div className="border border-dark-border bg-black/20 px-3 py-2">
-                      <p className="mono-label">Mode</p>
-                      <p className="mt-1 text-white">{option.processMode === 'bw' ? 'B&W' : 'Color'}</p>
+                    <div className="shrink-0 text-right">
+                      <p className="display-nums text-2xl">{Math.floor(totalDuration / 60)}m {totalDuration % 60}s</p>
+                      <p className="mt-1 text-sm text-ui-gray">Total</p>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    {phasePreview.map((phase) => (
-                      <span
-                        key={`${option.film}-${phase.name}`}
-                        className="border border-dark-border px-3 py-2 text-[10px] font-mono uppercase tracking-[0.18em] text-ui-gray"
-                      >
-                        {phase.name}: {Math.floor(phase.duration / 60)}m {phase.duration % 60}s
-                      </span>
+                  <PhaseBar phases={option.phases} className="mt-5" />
+                  <ol className="nums mt-3 space-y-1 text-sm">
+                    {option.phases.map((phase, phaseIndex) => (
+                      <li key={`${phase.name}-${phaseIndex}`} className="flex justify-between gap-3">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{phase.name}</span>
+                        <span className="shrink-0 text-ui-gray">{formatTime(phase.duration)}</span>
+                      </li>
                     ))}
-                  </div>
+                  </ol>
 
-                  {option.notes ? (
-                    <p className="text-sm leading-relaxed text-ui-gray">{option.notes}</p>
-                  ) : null}
+                  <p className="nums mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ui-gray">
+                    <span>ISO {option.iso}</span>
+                    <span>{formatTemperature(option.tempC)}</span>
+                    <span>{getProcessLabel(option.processMode)}</span>
+                  </p>
+                  {option.notes ? <p className="mt-3 text-sm leading-relaxed">{option.notes}</p> : null}
+                  <p className="mt-2 text-sm text-ui-gray [overflow-wrap:anywhere]">Source: {option.source || 'Unknown'}</p>
 
-                  <div className="flex flex-col sm:flex-row gap-3">
+                  <div className="mt-5 flex gap-2">
                     <button
                       type="button"
                       onClick={() => onRecipeFound(option)}
-                      className="flex-1 utilitarian-button bg-white text-black font-bold py-4 hover:bg-accent-red hover:text-white hover:border-accent-red"
+                      className="btn btn-primary min-h-12 flex-1"
+                      aria-label="Start timer"
                     >
-                      Start Timer
+                      <Play size={18} fill="currentColor" />
+                      Start
                     </button>
                     <button
                       type="button"
@@ -766,7 +725,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
                         }
                       }}
                       disabled={savingRecipeIndex === index}
-                      className="flex-1 utilitarian-button py-4 disabled:opacity-60"
+                      className="btn min-h-12 flex-1"
                     >
                       {savingRecipeIndex === index ? 'Saving…' : 'Save to Library'}
                     </button>
@@ -777,7 +736,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
           </div>
         </motion.div>
       ) : null}
-
+      </div>
     </div>
   );
 };
