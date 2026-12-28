@@ -11,7 +11,7 @@ Install the PWA for offline use. Live recipe requests are optional.
 
 [**Open DarkTimer →**](https://darktimer.vercel.app)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-ff0000?style=flat-square)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-ff4a36?style=flat-square)](LICENSE)
 ![PWA](https://img.shields.io/badge/PWA-installable-111111?style=flat-square)
 ![Offline](https://img.shields.io/badge/works-offline-111111?style=flat-square)
 ![No account](https://img.shields.io/badge/account-none-111111?style=flat-square)
@@ -27,19 +27,20 @@ Install the PWA for offline use. Live recipe requests are optional.
 | | |
 |---|---|
 | **Timer** | Multi-phase countdowns with agitation and phase-end cues by sound, screen flash, vibration, and notification. Keeps the screen awake, runs fullscreen, and resumes an interrupted session. |
-| **Safelight theme** | Switches the whole interface to deep red on black, from the header or the timer controls. |
+| **Safelight theme** | Switches the whole interface to deep red on black, from the **Safelight** switch in the header or the timer controls. |
 | **Recipes** | Build one by hand, search the built-in development chart, or ask Gemini or Mistral with your own API key. |
-| **Library** | Save presets and filter History by film and developer. New runs show the base recipe, scheduled times, batch and phase events. Older records show only the base recipe. |
+| **Library** | Save presets, each shown as a small dial of its baths, and share them as a link. Filter History by film and developer. New runs show the base recipe, scheduled times, batch and phase events. Older records show only the base recipe. |
 | **Roll notes** | Rate the negatives from each session (thin, good, dense), add notes, and re-run or save the recipe. |
 | **Chemistry** | Track developer and fixer batches by mix date, expiry, capacity, and roll count, with optional reuse compensation. |
+| **On your phone** | End-time notification when you leave a running bath, optional lock screen controls, share sheet, and app shortcuts. See [what works where](#on-your-phone). |
 | **Backup** | Export presets, history, chemistry, and settings to a JSON file and restore them on another device. |
 
 ## The timer
 
 DarkTimer runs any sequence of phases, such as Developer, Stop Bath, Fixer, Blix, and Wash.
 
-- **A dial per bath:** the ring empties as the bath runs, and marks around it show each agitation still to come
-- **Agitation** every 60 seconds, every 30 seconds, or stand, changeable mid-phase
+- **A dial per bath:** the ring empties as the bath runs, and a hand crosses a mark each time agitation is due
+- **Agitation** every minute, every 30 seconds, or stand, changeable mid-phase
 - **Cues you can tell apart in the dark:** a 440 Hz beep and a short double pulse for agitation, an 880 Hz beep and one long pulse for phase end
 - **Pre-start countdown** of 0, 5, or 10 seconds before each phase
 - **Yolo Run** to move through every phase automatically
@@ -70,7 +71,7 @@ DarkTimer has no account and no backend. Recipes, settings, chemistry, history, 
 - **Offline**, everything works except a new live AI lookup. The built-in chart and previously cached results remain available.
 
 > [!NOTE]
-> On iOS, Safari and the Home Screen app use separate storage. To move your data from one to the other, export a backup in Settings → History & Data and restore it on the other side.
+> On iOS, Safari and the Home Screen app use separate storage, and shared recipe links open in Safari. To move your data from one to the other, export a backup in Settings → History & Data and restore it on the other side.
 
 ## Install
 
@@ -82,6 +83,8 @@ DarkTimer runs in any modern browser, and installing it gives the most app-like 
 | **Android, desktop Chrome or Edge** | Use the browser's install button, or **Install DarkTimer** in its menu. |
 
 ### On your phone
+
+Turn on notifications and lock screen controls in **Settings → Alerts & Cues**. Browsers differ, so try both before relying on them for a roll. Lock screen controls stop any music that is playing.
 
 | Feature | iPhone and iPad | Android |
 | --- | --- | --- |
@@ -104,6 +107,8 @@ npm ci
 npm run dev
 ```
 
+If `npm ci` reports that the lockfile is out of sync (seen with npm 10), run `npm install --no-package-lock` instead.
+
 The dev server runs at [localhost:3000](http://localhost:3000) and is reachable from other devices on your network, which is handy for testing on a phone.
 
 | Command | What it does |
@@ -120,9 +125,9 @@ The dev server runs at [localhost:3000](http://localhost:3000) and is reachable 
 ```
 src/
   components/   UI: timer, recipe builder, library, chemistry, settings, assistant
-  hooks/        React hooks for stored data and the API key session
-  services/     Storage (IndexedDB), backup, recipes, dev chart, AI providers, PWA
-  lib/          Small utilities
+  hooks/        React hooks: stored data, API key session, background alerts, lock screen
+  services/     Storage (IndexedDB), backup, recipes, dev chart, sharing, notifications, AI providers, PWA
+  lib/          Small utilities and shared motion presets
 ```
 
 ### Stack
