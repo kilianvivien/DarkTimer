@@ -38,6 +38,7 @@ Use the production service worker over HTTPS or local loopback. Wait until insta
 | Same browser with reduced motion | Inspect phase, remaining time, next agitation and last-phase label after resizing to 390×844, 844×390, 768×1024 and 1024×768 | Within each viewport |
 | iPhone, Safari and installed PWA | Gesture audio, sleep, interruption, relaunch, offline cold start, transfer backup across contexts | Pending |
 | Android, Chrome and installed PWA | Sound, vibration, denied notifications, unavailable wake lock, rotation, process death and recovery | Pending |
+| iPhone and Android, installed PWA | Alerts on: leave a running bath and check the end-time notification, icon mark and tap to return. Lock screen controls on: check progress, Pause and resume while locked, and cue sound. Share a recipe and a backup | Pending |
 | Physical tablet | Both orientations, split view, enlarged text, long labels and touch reach in both themes | Pending |
 | Assistive technology | Keyboard setup and exits, focus return, phase announcements without second-by-second speech, reduced motion, non-color status, contrast and 44 px controls | Pending |
 | Upgrade from previous production | Seed a run, preset, history and chemistry. Defer update until completion, relaunch offline and compare restored records | Pending |

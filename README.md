@@ -74,6 +74,13 @@ DarkTimer has no account and no backend. Recipes, settings, chemistry, history, 
 
 ## Install
 
+DarkTimer runs in any modern browser, and installing it gives the most app-like timer.
+
+| Platform | How |
+|---|---|
+| **iPhone, iPad** | Open the site in Safari, tap **Share → Add to Home Screen**, then launch it from the Home Screen. |
+| **Android, desktop Chrome or Edge** | Use the browser's install button, or **Install DarkTimer** in its menu. |
+
 ### On your phone
 
 | Feature | iPhone and iPad | Android |
@@ -87,13 +94,6 @@ DarkTimer has no account and no backend. Recipes, settings, chemistry, history, 
 | Vibration cues | No | Yes |
 
 A shared link carries the recipe after the `#`, which browsers do not send to the server.
-
-DarkTimer runs in any modern browser, and installing it gives the most app-like timer.
-
-| Platform | How |
-|---|---|
-| **iPhone, iPad** | Open the site in Safari, tap **Share → Add to Home Screen**, then launch it from the Home Screen. |
-| **Android, desktop Chrome or Edge** | Use the browser's install button, or **Install DarkTimer** in its menu. |
 
 ## Development
 
