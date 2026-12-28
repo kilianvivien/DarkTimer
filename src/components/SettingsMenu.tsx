@@ -10,7 +10,6 @@ import {
   EyeOff,
   ExternalLink,
   FlaskConical,
-  Lamp,
   Save,
   Shield,
   Volume2,
@@ -30,6 +29,8 @@ import { BackupSection } from './BackupSection';
 import { DurationInput } from './DurationInput';
 import { OptionCards } from './OptionCards';
 import { PageHeader } from './PageHeader';
+import { lockScreenSupported } from '../hooks/useLockScreen';
+import { SafelightIcon } from './SafelightIcon';
 import { Segmented } from './Segmented';
 import { Switch } from './Switch';
 import { TemperatureInput } from './TemperatureInput';
@@ -422,7 +423,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
     },
     {
       id: 'display',
-      icon: Lamp,
+      icon: SafelightIcon,
       summary: settings.theme === 'safelight' ? 'Safelight theme' : 'Standard dark theme',
     },
     {
@@ -853,10 +854,15 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
 
       {/* Notifications */}
       {activeCategory === 'notifications' ? <div className="space-y-3">
-        {!notificationsSupported() ? (
-          <p className="text-sm text-ui-gray">Notifications are not supported in this browser.</p>
-        ) : (
           <>
+            {!notificationsSupported() ? (
+              <div className="panel space-y-1 p-4 md:p-5">
+                <p className="font-semibold">Notifications</p>
+                <p className="text-sm leading-relaxed text-ui-gray">
+                  Not available in this browser. On iPhone and iPad, add DarkTimer to your Home Screen first.
+                </p>
+              </div>
+            ) : (
             <div className="panel space-y-3 p-4 md:p-5">
             <div className="flex items-center justify-between gap-4">
               <label className="cursor-pointer font-semibold" htmlFor="notif-toggle">Enable notifications</label>
@@ -874,7 +880,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
                 <p className="text-sm text-ui-gray leading-relaxed">
                   {permissionStatus === 'denied'
                     ? 'Notification permission was denied. Enable it in your browser site settings.'
-                    : 'Grant permission to receive agitation and phase-end alerts.'}
+                    : 'See when each bath ends and when to agitate, even after switching apps.'}
                 </p>
                 {permissionStatus !== 'denied' && (
                   <button
@@ -891,11 +897,12 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
 
             {permissionStatus === 'granted' && (
               <p className="text-sm text-ui-gray">
-                Permission granted. Toggle notifications above to enable alerts during timer sessions.
+                Permission granted. See when each bath ends and when to agitate, even after switching apps.
               </p>
             )}
 
             </div>
+            )}
 
               <div className="panel space-y-3 p-4 md:p-5">
                 <div className="space-y-1">
@@ -961,8 +968,21 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
                 onToggle={() => handleChange('agitationVibrationEnabled', !settings.agitationVibrationEnabled)}
               />
               </div>
+
+              <div className="panel p-4 md:p-5">
+                <PreferenceToggle
+                  checked={settings.lockScreenControls}
+                  disabled={!lockScreenSupported()}
+                  label="Lock screen controls"
+                  description={
+                    lockScreenSupported()
+                      ? 'Shows the current bath with Pause where music controls normally appear. Stops any music that is playing.'
+                      : 'Lock screen controls are not supported on this device or browser.'
+                  }
+                  onToggle={() => handleChange('lockScreenControls', !settings.lockScreenControls)}
+                />
+              </div>
           </>
-        )}
       </div> : null}
 
       {activeCategory === 'data' ? <div className="space-y-3">

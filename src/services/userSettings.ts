@@ -27,6 +27,8 @@ export interface UserSettings {
   cueVolume: number;
   agitationFlashMode: AgitationFlashMode;
   agitationVibrationEnabled: boolean;
+  /** Shows the running bath on the phone's lock screen; takes over media playback. */
+  lockScreenControls: boolean;
   autoTrackChemRolls: boolean;
 }
 
@@ -52,6 +54,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   cueVolume: 0.5,
   agitationFlashMode: 'full',
   agitationVibrationEnabled: false,
+  lockScreenControls: false,
   autoTrackChemRolls: false,
 };
 
@@ -135,6 +138,7 @@ export function normalizeSettings(value: unknown): UserSettings {
       typeof parsed.agitationVibrationEnabled === 'boolean'
         ? parsed.agitationVibrationEnabled
         : DEFAULT_SETTINGS.agitationVibrationEnabled,
+    lockScreenControls: parsed.lockScreenControls === true,
     autoTrackChemRolls:
       typeof parsed.autoTrackChemRolls === 'boolean'
         ? parsed.autoTrackChemRolls

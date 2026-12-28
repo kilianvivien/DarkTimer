@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Trash2, Play, Clock, Pencil } from 'lucide-react';
+import { Trash2, Play, Clock, Pencil, Share2 } from 'lucide-react';
 import type { Preset } from '../services/presets';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatTemperature, getProcessLabel } from '../services/recipe';
 import { ENTER, SETTLE } from '../lib/motion';
 import { formatTime } from '../lib/utils';
-import { PhaseBar } from './PhaseBar';
+import { RecipeDial } from './RecipeDial';
 import { EmptyState } from './EmptyState';
 
 interface PresetLibraryProps {
@@ -13,6 +13,7 @@ interface PresetLibraryProps {
   onEdit: (preset: Preset) => void;
   onSelect: (preset: Preset) => void;
   onDelete: (id: string) => Promise<void>;
+  onShare?: (preset: Preset) => void;
 }
 
 export const PresetLibrary: React.FC<PresetLibraryProps> = ({
@@ -20,6 +21,7 @@ export const PresetLibrary: React.FC<PresetLibraryProps> = ({
   onEdit,
   onSelect,
   onDelete,
+  onShare,
 }) => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -49,7 +51,6 @@ export const PresetLibrary: React.FC<PresetLibraryProps> = ({
           <AnimatePresence mode="popLayout" initial={false}>
             {presets.map((preset) => {
               const total = preset.phases.reduce((sum, phase) => sum + phase.duration, 0);
-              const lead = preset.phases.find((phase) => phase.name.toLowerCase() === 'developer') ?? preset.phases[0];
               const confirming = confirmDeleteId === preset.id;
 
               return (
@@ -75,15 +76,9 @@ export const PresetLibrary: React.FC<PresetLibraryProps> = ({
                           {preset.developer}{preset.dilution !== 'N/A' ? ` ${preset.dilution}` : ''}
                         </span>
                       </span>
-                      {lead ? (
-                        <span className="shrink-0 text-right">
-                          <span className="display-nums block text-2xl">{formatTime(lead.duration)}</span>
-                          <span className="mt-1 block text-sm text-ui-gray">{lead.name}</span>
-                        </span>
-                      ) : null}
+                      <RecipeDial phases={preset.phases} />
                     </span>
-                    <span className="mt-auto w-full pt-5"><PhaseBar phases={preset.phases} /></span>
-                    <span className="nums mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ui-gray">
+                    <span className="nums mt-auto flex flex-wrap pt-3 gap-x-4 gap-y-1 text-sm text-ui-gray">
                       <span>ISO {preset.iso}</span>
                       <span>{formatTemperature(preset.tempC)}</span>
                       <span>{getProcessLabel(preset.processMode)}</span>
@@ -124,6 +119,17 @@ export const PresetLibrary: React.FC<PresetLibraryProps> = ({
                           <Play size={16} fill="currentColor" />
                           Start
                         </button>
+                        {onShare ? (
+                          <button
+                            type="button"
+                            onClick={() => onShare(preset)}
+                            className="icon-btn"
+                            aria-label={`Share preset ${preset.film}`}
+                            title="Share"
+                          >
+                            <Share2 size={18} />
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => onEdit(preset)}

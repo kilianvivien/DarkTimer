@@ -124,6 +124,7 @@ export const SessionView: React.FC<SessionViewProps> = ({
                 <div className="space-y-1.5">
                   <ThemedSelectField
                     label="Developer batch"
+                    selectedLabel={matchedChem?.name}
                     options={[...matches.map((chem) => chem.id), '']}
                     value={choice ?? '?'}
                     onChange={setSelected}
@@ -139,7 +140,7 @@ export const SessionView: React.FC<SessionViewProps> = ({
                   {!settings.autoTrackChemRolls ? <span className="block text-sm text-ui-gray">Automatic counting off</span> : null}
                 </div>
               ) : null}
-              {developerPhase ? (
+              {developerPhase && (schedule || effectiveCompensationAddedSeconds > 0) ? (
                 <p className="nums text-sm font-medium">
                   Developer · {formatTime(developerPhase.duration)} + {formatTime(effectiveCompensationAddedSeconds)} = {formatTime(developerPhase.duration + effectiveCompensationAddedSeconds)}
                   {schedule && ' · compensation included'}

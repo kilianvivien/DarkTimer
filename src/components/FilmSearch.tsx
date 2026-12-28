@@ -7,7 +7,7 @@ import { DevRecipe, ProcessMode, formatTemperature, getProcessLabel } from '../s
 import { getDefaultTemperatureForMode } from '../services/settings';
 import { ENTER } from '../lib/motion';
 import { formatTime } from '../lib/utils';
-import { PhaseBar } from './PhaseBar';
+import { RecipeDial } from './RecipeDial';
 import { Segmented } from './Segmented';
 import { ProcessModeSwitch } from './ProcessModeSwitch';
 import { TemperatureInput } from './TemperatureInput';
@@ -680,13 +680,9 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
                         {option.developer}{option.dilution !== 'N/A' ? ` ${option.dilution}` : ''}
                       </p>
                     </div>
-                    <div className="shrink-0 text-right">
-                      <p className="display-nums text-2xl">{Math.floor(totalDuration / 60)}m {totalDuration % 60}s</p>
-                      <p className="mt-1 text-sm text-ui-gray">Total</p>
-                    </div>
+                    <RecipeDial phases={option.phases} />
                   </div>
 
-                  <PhaseBar phases={option.phases} className="mt-5" />
                   <ol className="nums mt-3 space-y-1 text-sm">
                     {option.phases.map((phase, phaseIndex) => (
                       <li key={`${phase.name}-${phaseIndex}`} className="flex justify-between gap-3">
@@ -700,6 +696,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
                     <span>ISO {option.iso}</span>
                     <span>{formatTemperature(option.tempC)}</span>
                     <span>{getProcessLabel(option.processMode)}</span>
+                    <span>{Math.floor(totalDuration / 60)}m {totalDuration % 60}s total</span>
                   </p>
                   {option.notes ? <p className="mt-3 text-sm leading-relaxed">{option.notes}</p> : null}
                   <p className="mt-2 text-sm text-ui-gray [overflow-wrap:anywhere]">Source: {option.source || 'Unknown'}</p>

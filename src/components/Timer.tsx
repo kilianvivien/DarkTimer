@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { RotateCcw, SkipForward, Bell, BellOff, Minimize, Maximize, X, Play, Pause } from 'lucide-react';
 import { RunDialog } from './RunDialog';
+import { useAwayAlerts } from '../hooks/useAwayAlerts';
+import { useLockScreen } from '../hooks/useLockScreen';
 import { SafelightIcon } from './SafelightIcon';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { formatTime, cn } from '../lib/utils';
@@ -747,6 +749,7 @@ export const Timer: React.FC<TimerProps> = ({
     clearTimeout(testCue.current);
     if (pausedCountdown != null) {
       primeAudio();
+      primeLockScreen();
       countdownEndsAtRef.current = Date.now() + pausedCountdown * 1000;
       setCountdown(pausedCountdown);
       setPausedCountdown(undefined);
@@ -767,12 +770,20 @@ export const Timer: React.FC<TimerProps> = ({
       }
     } else if (isActive) {
       syncTimeLeftFromNow();
+      if (document.hidden) {
+        // Paused from the lock screen, where the display is not being synced.
+        const left = phases[currentPhaseIndex].duration - elapsedSeconds();
+        if (left <= 0) return;
+        hasProgressRef.current = true;
+        setTimeLeft(left);
+      }
       if (phaseStartedAtRef.current !== null) {
         phaseStartedAtRef.current = null;
         setIsActive(false);
       }
     } else {
       primeAudio();
+      primeLockScreen();
       if (isFreshSessionStart()) {
         void requestFullscreen();
         startSession();
@@ -872,6 +883,33 @@ export const Timer: React.FC<TimerProps> = ({
     setAgitationOverride(next);
   };
   const isCountingDown = countdown !== null;
+
+  useAwayAlerts({
+    enabled: notificationsEnabled,
+    isActive,
+    phase: currentPhase,
+    nextPhase,
+    agitationInterval: getAgitationInterval(effectiveAgitationMode),
+    startedAt: phaseStartedAtRef,
+  });
+
+  const primeLockScreen = useLockScreen({
+    enabled: settings.lockScreenControls,
+    running: isActive || isCountingDown,
+    title: currentPhase?.name ?? 'DarkTimer',
+    subtitle: nextPhase ? `Next: ${nextPhase.name}` : 'Last phase',
+    film: recipeSnapshot.film,
+    duration: currentPhase?.duration ?? 0,
+    elapsed: isActive ? elapsedSeconds() : (currentPhase?.duration ?? 0) - timeLeft,
+    // Only a bath that was paused midway resumes from the lock screen; starting
+    // the next one needs someone at the tank.
+    onPlay: () => {
+      if (!isActive && !isCountingDown && overrun == null && timeLeft > 0 && timeLeft < (currentPhase?.duration ?? 0)) toggleTimer();
+    },
+    onPause: () => {
+      if (isActive) toggleTimer();
+    },
+  });
   const phaseElapsed = currentPhase && currentPhase.duration > 0 ? 1 - timeLeft / currentPhase.duration : 0;
   const isSafelight = settings.theme === 'safelight';
   const audioStatus = isMuted

@@ -5,6 +5,7 @@ import {
   downloadBackup,
   parseBackup,
   requestPersistentStorage,
+  shareBackup,
 } from '../services/backup';
 import { revealInView } from '../lib/utils';
 import { importStoredData, type StoredDataImport } from '../services/storage';
@@ -39,7 +40,9 @@ export const BackupSection: React.FC = () => {
 
     try {
       const backup = await createBackup();
-      downloadBackup(backup);
+      const shared = await shareBackup(backup);
+      if (shared === 'cancelled') return;
+      if (!shared) downloadBackup(backup);
       setMessage(
         `Backup saved: ${backup.presets.length} presets, ${backup.sessions.length} sessions, ${backup.chems.length} chemistry batches.`,
       );

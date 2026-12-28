@@ -89,6 +89,22 @@ export async function restoreBackup(text: string): Promise<StoredDataImportResul
   return importStoredData(parseBackup(text));
 }
 
+/**
+ * Hands the backup to the share sheet on touch devices, where "downloads" are
+ * hard to find again. Resolves to false when the caller should download it.
+ */
+export async function shareBackup(backup: BackupFile): Promise<'shared' | 'cancelled' | false> {
+  if (!window.matchMedia?.('(pointer: coarse)').matches || !navigator.canShare) return false;
+  const file = new File([JSON.stringify(backup, null, 2)], getBackupFileName(backup.exportedAt), { type: 'application/json' });
+  if (!navigator.canShare({ files: [file] })) return false;
+  try {
+    await navigator.share({ files: [file] });
+    return 'shared';
+  } catch (error) {
+    return (error as Error).name === 'AbortError' ? 'cancelled' : false;
+  }
+}
+
 export function downloadBackup(backup: BackupFile): void {
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);

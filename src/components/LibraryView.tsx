@@ -20,6 +20,7 @@ interface LibraryViewProps {
   onSelect: (preset: Preset) => void;
   onDelete: (id: string) => Promise<void>;
   onEdit: (preset: Preset) => void;
+  onShare?: (preset: Preset) => void;
   onUpdateSessionLog?: (id: string, log: SessionLog) => Promise<void>;
   onRunSessionAgain?: (recipe: DevRecipe, schedule?: Session['run']) => void;
   onSaveSessionPreset?: (recipe: DevRecipe) => Promise<void>;
@@ -31,6 +32,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onSelect,
   onDelete,
   onEdit,
+  onShare,
   onUpdateSessionLog,
   onRunSessionAgain,
   onSaveSessionPreset,
@@ -64,7 +66,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           exit="exit"
         >
           {activeTab === 'recipes' ? (
-            <PresetLibrary presets={presets} onSelect={onSelect} onDelete={onDelete} onEdit={onEdit} />
+            <PresetLibrary presets={presets} onSelect={onSelect} onDelete={onDelete} onEdit={onEdit} onShare={onShare} />
           ) : (
             <HistoryView
               sessions={sessions}

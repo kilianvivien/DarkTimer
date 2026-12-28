@@ -1,4 +1,4 @@
-import { formatTime } from './lib/utils';
+import { RecipeDial } from './components/RecipeDial';
 import React, { Suspense, lazy, startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ManualTimerForm, type ManualFormState } from './components/ManualTimerForm';
 import { GithubIcon } from './components/GithubIcon';
@@ -30,6 +30,7 @@ import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { cn } from './lib/utils';
 import { SETTLE, SLIDE, pageVariants, reveal } from './lib/motion';
 import { PageHeader } from './components/PageHeader';
+import { shareRecipe, takeSharedRecipe, type SharedRecipe } from './services/shareRecipe';
 import { Sheet } from './components/Sheet';
 import { RunDialog } from './components/RunDialog';
 import { DEFAULT_SETTINGS, saveAiProvider, saveSettings } from './services/settings';
@@ -110,6 +111,12 @@ function getViewIndex(view: View): number {
   return SWIPEABLE_VIEWS.indexOf(view);
 }
 
+// Read once at load, before anything else can see or act on the address.
+const LAUNCH = {
+  shared: takeSharedRecipe(),
+  repeat: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('action') === 'repeat',
+};
+
 function getInitialView(): View {
   if (typeof window === 'undefined') {
     return 'manual';
@@ -180,6 +187,7 @@ export default function App() {
   const [repeat, setRepeat] = useState<Session['run']>();
   const [editingPreset, setEditingPreset] = useState<Preset | null>(null);
   const [view, setView] = useState<View>(getInitialView);
+  const [draftKey, setDraftKey] = useState(0);
   const [showHelp, setShowHelp] = useState(false);
   const [rollPrompt, setRollPrompt] = useState<{ label: string; answer: (count: boolean) => void } | null>(null);
   const [showIosSafelightAdvice, setShowIosSafelightAdvice] = useState(false);
@@ -312,6 +320,52 @@ export default function App() {
 
     setResumeSession(activeTimerSession);
   }, [activeTimerSession, recipe, view]);
+
+  const openSharedRecipe = (shared: SharedRecipe | 'invalid') => {
+    if (shared === 'invalid') {
+      notify('That recipe link is damaged. Ask for it again.', 'error');
+      return;
+    }
+    setEditingPreset(null);
+    setDraft(shared);
+    setDraftKey((key) => key + 1);
+    if (view !== 'timer') setView('manual');
+    notify('Recipe opened. Check it before you start.');
+  };
+
+  // Links tapped while the app is already open only change the address.
+  useEffect(() => {
+    const handleHash = () => {
+      const shared = takeSharedRecipe();
+      if (shared) openSharedRecipe(shared);
+    };
+    window.addEventListener('hashchange', handleHash);
+    return () => window.removeEventListener('hashchange', handleHash);
+  });
+
+  // An interrupted run always comes before anything the launch asked for.
+  useEffect(() => {
+    if (!appReady) return;
+    if (LAUNCH.shared) {
+      openSharedRecipe(LAUNCH.shared);
+      LAUNCH.shared = null;
+    }
+    if (LAUNCH.repeat) {
+      LAUNCH.repeat = false;
+      window.history.replaceState(null, '', '/');
+      if (activeTimerSession) return;
+      if (latest) handleStartTimer(latest.recipe, latest.run);
+      else notify('No completed run to repeat yet.');
+    }
+  }, [appReady]);
+
+  const handleSharePreset = async (preset: Preset) => {
+    try {
+      if (await shareRecipe(preset) === 'copied') notify('Recipe copied. Paste it anywhere.');
+    } catch {
+      notify('This browser could not share the recipe.', 'error');
+    }
+  };
 
   const handleStartTimer = (newRecipe: DevRecipe, schedule?: Session['run']) => {
     setRepeat(schedule);
@@ -573,12 +627,11 @@ export default function App() {
   // Prompt after the app has proven useful, not on arrival: at least one finished
   // session in history or a small preset library.
   const hasProvenValue = sessions.length >= 1 || presets.length >= 2;
-  const showInstallBanner =
+  const showInstallBanner = view === 'manual' &&
     pwaUpdate.isOnline && !activeTimerSession && !activeTimerLoading && !pwaUpdate.isStandalone &&
     !pwaUpdate.isInstallDismissed &&
     !pwaUpdate.needRefresh &&
     hasProvenValue &&
-    view !== 'timer' &&
     (pwaUpdate.isInstallPromptAvailable || installInstructions);
   // Never interrupt a running development session with an update prompt —
   // reloading mid-development would ruin the film even with session resumption.
@@ -614,14 +667,11 @@ export default function App() {
                     {latest.recipe.film}, {latest.recipe.developer}, {latest.recipe.tempC}°C
                   </span>
                 </span>
-                <span className="shrink-0 text-right">
-                  <span className="display-nums block text-xl">{formatTime(lastPhase.duration)}</span>
-                  <span className="block text-xs text-ui-gray">{lastPhase.name}</span>
-                </span>
+                <RecipeDial phases={latest.run!.timerPhases} className="-my-1" />
               </button>
             ) : null}
             <ManualTimerForm
-              key={editingPreset?.id ?? 'draft'}
+              key={editingPreset?.id ?? `draft-${draftKey}`}
               draft={draft}
               onDraft={setDraft}
               editingPreset={editingPreset}
@@ -664,6 +714,7 @@ export default function App() {
               onSelect={handleStartTimer}
               onDelete={handleDeletePreset}
               onEdit={handleEditPreset}
+              onShare={(preset) => void handleSharePreset(preset)}
               onUpdateSessionLog={handleUpdateSessionLog}
               onRunSessionAgain={handleStartTimer}
               onSaveSessionPreset={handleSavePreset}

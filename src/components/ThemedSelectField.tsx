@@ -5,6 +5,8 @@ import { cn, revealInView } from '../lib/utils';
 
 interface ThemedSelectFieldProps {
   getOptionLabel?: (option: string) => string;
+  /** Shorter wording for the closed field, when the options are long. */
+  selectedLabel?: string;
   label: string;
   onChange: (value: string) => void;
   options: readonly string[];
@@ -13,6 +15,7 @@ interface ThemedSelectFieldProps {
 
 export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
   getOptionLabel = (option) => option,
+  selectedLabel,
   label,
   onChange,
   options,
@@ -110,7 +113,7 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
           aria-controls={listboxId}
           aria-labelledby={`${labelId} ${valueId}`}
         >
-          <span id={valueId} className="min-w-0 truncate">{getOptionLabel(value)}</span>
+          <span id={valueId} className="min-w-0 truncate">{selectedLabel ?? getOptionLabel(value)}</span>
           <ChevronDown
             size={16}
             className={cn('shrink-0 text-ui-gray transition-transform', isOpen && 'rotate-180')}

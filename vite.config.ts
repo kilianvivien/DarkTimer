@@ -15,6 +15,7 @@ export default defineConfig(() => {
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     "connect-src 'self' https://generativelanguage.googleapis.com https://api.mistral.ai https://vitals.vercel-insights.com",
+    "media-src 'self' blob:",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join('; ');
@@ -68,19 +69,25 @@ export default defineConfig(() => {
               name: 'New Timer',
               short_name: 'Timer',
               url: '/?view=manual',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+              icons: [{ src: '/shortcut-timer.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Repeat last run',
+              short_name: 'Repeat',
+              url: '/?action=repeat',
+              icons: [{ src: '/shortcut-repeat.png', sizes: '192x192', type: 'image/png' }],
             },
             {
               name: 'Find times',
               short_name: 'Find',
               url: '/?view=ai',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+              icons: [{ src: '/shortcut-find.png', sizes: '192x192', type: 'image/png' }],
             },
             {
               name: 'Library',
               short_name: 'Library',
               url: '/?view=library',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+              icons: [{ src: '/shortcut-library.png', sizes: '192x192', type: 'image/png' }],
             },
           ],
           icons: [
@@ -112,6 +119,7 @@ export default defineConfig(() => {
         },
         workbox: {
           cleanupOutdatedCaches: true,
+          importScripts: ['/sw-notifications.js'],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff2}'],
           // iOS fetches launch images itself at install time; precaching all
           // 36 of them would double the SW payload for every platform.

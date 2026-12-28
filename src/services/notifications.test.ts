@@ -37,11 +37,39 @@ describe('notifications helpers', () => {
         title: 'Ready',
         options: {
           body: 'Phase complete',
-          icon: '/favicon.ico',
+          icon: '/pwa-192x192.png',
           silent: true,
           tag: 'darktimer',
         },
       },
     ]);
+  });
+
+  it('never throws where the constructor is illegal, as on Android', () => {
+    const original = window.Notification;
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const illegal = Object.assign(function () { throw new TypeError('Illegal constructor'); }, { permission: 'granted' });
+    Object.defineProperty(window, 'Notification', { configurable: true, writable: true, value: illegal });
+
+    expect(() => showNotification('Agitate now')).not.toThrow();
+
+    Object.defineProperty(window, 'Notification', { configurable: true, writable: true, value: original });
+    logged.mockRestore();
+  });
+
+  it('goes through the service worker when there is one', async () => {
+    const notificationMock = window.Notification as unknown as NotificationMockClass;
+    notificationMock.permission = 'granted';
+    notificationMock.instances.length = 0;
+    const show = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { controller: {}, ready: Promise.resolve({ showNotification: show }) },
+    });
+
+    showNotification('Agitate now', 'Every minute');
+    await vi.waitFor(() => expect(show).toHaveBeenCalledWith('Agitate now', expect.objectContaining({ body: 'Every minute' })));
+    expect(notificationMock.instances).toHaveLength(0);
+    Reflect.deleteProperty(navigator, 'serviceWorker');
   });
 });

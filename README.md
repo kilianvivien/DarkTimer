@@ -74,6 +74,20 @@ DarkTimer has no account and no backend. Recipes, settings, chemistry, history, 
 
 ## Install
 
+### On your phone
+
+| Feature | iPhone and iPad | Android |
+| --- | --- | --- |
+| Notification with the end time when you leave the app | Home Screen app | Yes |
+| Icon marked while a bath is running | Home Screen app | With the notification |
+| Bath, progress and Pause on the lock screen (off by default) | Yes | Yes |
+| Share a recipe as text and a link that opens it | Yes | Yes |
+| Backup through the share sheet | Yes | If the browser accepts the file, otherwise a download |
+| Hold the icon for New Timer, Repeat last run, Find, Library | No | Yes |
+| Vibration cues | No | Yes |
+
+A shared link carries the recipe after the `#`, which browsers do not send to the server.
+
 DarkTimer runs in any modern browser, and installing it gives the most app-like timer.
 
 | Platform | How |
