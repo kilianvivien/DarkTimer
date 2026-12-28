@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Plus, Trash2, Play } from 'lucide-react';
+import { PlayIcon, PlusIcon, TrashIcon } from './icons';
 import { ENTER, SETTLE } from '../lib/motion';
 import { formatTime } from '../lib/utils';
 import {
@@ -286,7 +286,7 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-xl font-bold tracking-tight">Baths</h2>
           <button type="button" onClick={addPhase} className="btn btn-quiet -mr-2 text-accent-red">
-            <Plus size={18} />
+            <PlusIcon size={18} />
             <span>Add Phase</span>
           </button>
         </div>
@@ -317,7 +317,7 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
                     className="icon-btn md:order-last"
                     aria-label={`Remove ${phase.name || 'phase'}`}
                   >
-                    <Trash2 size={18} />
+                    <TrashIcon size={18} />
                   </button>
                 </div>
                 <div className="space-y-1.5">
@@ -364,7 +364,7 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
               {isSavingPreset ? 'Saving…' : isEditing ? 'Update' : 'Save'}
             </button>
             <button type="submit" className="btn btn-primary min-h-12 sm:px-8" aria-label="Start session">
-              <Play size={18} fill="currentColor" />
+              <PlayIcon size={18} />
               <span>Start</span>
             </button>
           </div>

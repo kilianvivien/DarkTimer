@@ -171,7 +171,7 @@ describe('SettingsMenu', () => {
     await openCategory(user, /^alerts & cues/i);
     expect(screen.getByRole('switch', { name: /enable notifications/i })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: /vibration cues/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /full flash/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /full screen/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /^border$/i })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('slider', { name: /cue volume/i })).toBeInTheDocument();
   });

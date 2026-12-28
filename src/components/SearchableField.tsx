@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDownIcon } from './icons';
 import { motion } from 'motion/react';
 import { cn, revealInView } from '../lib/utils';
 import type { SearchableOption } from '../services/searchCatalog';
@@ -130,7 +130,7 @@ export const SearchableField: React.FC<SearchableFieldProps> = ({
           aria-label={label}
         />
         <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-ui-gray">
-          <ChevronDown size={16} />
+          <ChevronDownIcon size={16} />
         </div>
 
         {isOpen ? (

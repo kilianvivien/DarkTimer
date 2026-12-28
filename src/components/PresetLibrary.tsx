@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Trash2, Play, Clock, Pencil, Share2 } from 'lucide-react';
+import { ClockIcon, PencilIcon, PlayIcon, ShareIcon, TrashIcon } from './icons';
 import type { Preset } from '../services/presets';
 import { motion, AnimatePresence } from 'motion/react';
 import { formatTemperature, getProcessLabel } from '../services/recipe';
@@ -42,7 +42,7 @@ export const PresetLibrary: React.FC<PresetLibraryProps> = ({
     <section aria-label="Preset library" className="w-full">
       {presets.length === 0 ? (
         <EmptyState
-          icon={Clock}
+          icon={ClockIcon}
           title="Your library is empty"
           subtitle="Save a recipe from Manual or Find and it will be one tap away here."
         />
@@ -116,7 +116,7 @@ export const PresetLibrary: React.FC<PresetLibraryProps> = ({
                           className="btn mr-auto text-accent-red"
                           aria-label={`Play preset ${preset.film}`}
                         >
-                          <Play size={16} fill="currentColor" />
+                          <PlayIcon size={16} />
                           Start
                         </button>
                         {onShare ? (
@@ -127,7 +127,7 @@ export const PresetLibrary: React.FC<PresetLibraryProps> = ({
                             aria-label={`Share preset ${preset.film}`}
                             title="Share"
                           >
-                            <Share2 size={18} />
+                            <ShareIcon size={18} />
                           </button>
                         ) : null}
                         <button
@@ -137,7 +137,7 @@ export const PresetLibrary: React.FC<PresetLibraryProps> = ({
                           aria-label={`Edit preset ${preset.film}`}
                           title="Edit"
                         >
-                          <Pencil size={18} />
+                          <PencilIcon size={18} />
                         </button>
                         <button
                           type="button"
@@ -146,7 +146,7 @@ export const PresetLibrary: React.FC<PresetLibraryProps> = ({
                           aria-label={`Delete preset ${preset.film}`}
                           title="Delete"
                         >
-                          <Trash2 size={18} />
+                          <TrashIcon size={18} />
                         </button>
                       </>
                     )}

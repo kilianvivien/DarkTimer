@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { CheckIcon, ChevronDownIcon } from './icons';
 import { motion } from 'motion/react';
 import { cn, revealInView } from '../lib/utils';
 
@@ -114,7 +114,7 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
           aria-labelledby={`${labelId} ${valueId}`}
         >
           <span id={valueId} className="min-w-0 truncate">{selectedLabel ?? getOptionLabel(value)}</span>
-          <ChevronDown
+          <ChevronDownIcon
             size={16}
             className={cn('shrink-0 text-ui-gray transition-transform', isOpen && 'rotate-180')}
           />
@@ -176,7 +176,7 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
                   )}
                 >
                   <span>{getOptionLabel(option)}</span>
-                  {selected ? <Check size={14} className="text-accent-red" /> : null}
+                  {selected ? <CheckIcon size={14} className="text-accent-red" /> : null}
                 </button>
               );
             })}

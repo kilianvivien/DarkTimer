@@ -44,10 +44,10 @@ export const TimerDial: React.FC<TimerDialProps> = ({
   const target = duration > 0 ? Math.min(1, (isRunning && !reduceMotion ? elapsed + 1 : elapsed) / duration) : 0;
 
   return (
-    <div className="timer-dial">
+    <div className="timer-dial" data-agitating={isAgitating || undefined}>
       <svg viewBox="0 0 200 200" className="absolute inset-0 h-full w-full" aria-hidden="true">
         {isAgitating ? (
-          <circle cx="100" cy="100" r={RADIUS} fill="var(--color-accent-red)" className="timer-agitate-glow" />
+          <circle cx="100" cy="100" r={RADIUS} fill="var(--color-cue)" className="timer-cue-disc" />
         ) : null}
         <circle cx="100" cy="100" r={RADIUS} fill="none" stroke="var(--color-dark-raised)" strokeWidth="5" />
         <circle

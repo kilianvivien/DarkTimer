@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Check, ChevronLeft } from 'lucide-react';
+import { CheckIcon, ChevronLeftIcon } from './icons';
 import { DevRecipe, formatTemperature, getProcessLabel, type ActiveTimerSession, type Session } from '../services/recipe';
 import { Timer, type TimerSessionResult } from './Timer';
 import type { UserSettings } from '../services/userSettings';
@@ -88,7 +88,7 @@ export const SessionView: React.FC<SessionViewProps> = ({
         onClick={() => exitRef.current ? exitRef.current.exit() : onExit()}
         className="btn btn-quiet -ml-3 self-start"
       >
-        <ChevronLeft size={18} />
+        <ChevronLeftIcon size={18} />
         <span>Exit Session</span>
       </button>
 
@@ -178,7 +178,7 @@ export const SessionView: React.FC<SessionViewProps> = ({
                 transition={{ ...SETTLE, delay: 0.12 }}
                 className="flex h-14 w-14 items-center justify-center rounded-full bg-accent-red text-black"
               >
-                <Check size={28} strokeWidth={3} />
+                <CheckIcon size={28} />
               </motion.span>
               <p className="mt-5 text-ui-gray">Session complete</p>
               <h3 className="text-3xl font-bold tracking-tight md:text-4xl [overflow-wrap:anywhere]">{recipe.film} is done</h3>

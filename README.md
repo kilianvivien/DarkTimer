@@ -18,7 +18,7 @@ Install the PWA for offline use. Live recipe requests are optional.
 
 <br />
 
-<img src=".github/assets/screenshots.png" alt="DarkTimer screenshots: the running timer in the standard and safelight themes, the recipe library, and chemistry tracking" width="820" />
+<img src=".github/assets/screenshots.png" alt="DarkTimer screenshots: the running timer in the safelight theme, the full-screen agitation cue, the recipe library, and the visual guide" width="820" />
 
 </div>
 
@@ -26,7 +26,7 @@ Install the PWA for offline use. Live recipe requests are optional.
 
 | | |
 |---|---|
-| **Timer** | Multi-phase countdowns with agitation and phase-end cues by sound, screen flash, vibration, and notification. Keeps the screen awake, runs fullscreen, and resumes an interrupted session. |
+| **Timer** | Multi-phase countdowns with agitation and phase-end cues by sound, a screen that lights up red, vibration, and notification. Keeps the screen awake, runs fullscreen, and resumes an interrupted session. |
 | **Safelight theme** | Switches the whole interface to deep red on black, from the **Safelight** switch in the header or the timer controls. |
 | **Recipes** | Build one by hand, search the built-in development chart, or ask Gemini or Mistral with your own API key. |
 | **Library** | Save presets, each shown as a small dial of its baths, and share them as a link. Filter History by film and developer. New runs show the base recipe, scheduled times, batch and phase events. Older records show only the base recipe. |
@@ -41,6 +41,7 @@ DarkTimer runs any sequence of phases, such as Developer, Stop Bath, Fixer, Blix
 
 - **A dial per bath:** the ring empties as the bath runs, and a hand crosses a mark each time agitation is due
 - **Agitation** every minute, every 30 seconds, or stand, changeable mid-phase
+- **An agitation cue you cannot miss:** the whole screen turns red for ten seconds, or only its border or the dial
 - **Cues you can tell apart in the dark:** a 440 Hz beep and a short double pulse for agitation, an 880 Hz beep and one long pulse for phase end
 - **Pre-start countdown** of 0, 5, or 10 seconds before each phase
 - **Yolo Run** to move through every phase automatically

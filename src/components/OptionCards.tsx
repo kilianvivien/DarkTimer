@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { CheckIcon } from './icons';
 import { cn } from '../lib/utils';
 
 interface OptionCardsProps<T extends string> {
@@ -30,7 +30,7 @@ export function OptionCards<T extends string>({ options, value, onChange, label 
               <span className="block font-semibold">{option.title}</span>
               <span className="mt-1 block text-sm leading-relaxed text-ui-gray">{option.description}</span>
             </span>
-            <Check
+            <CheckIcon
               size={20}
               className={cn(
                 'shrink-0 text-accent-red transition-[transform,opacity] duration-200',

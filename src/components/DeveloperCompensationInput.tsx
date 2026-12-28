@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDownIcon } from './icons';
 import { reveal } from '../lib/motion';
 import { cn, formatTime } from '../lib/utils';
 import { Segmented } from './Segmented';
@@ -67,7 +67,7 @@ export const DeveloperCompensationInput: React.FC<DeveloperCompensationInputProp
         <span className="font-semibold">Reuse compensation</span>
         <span className="flex items-center gap-2 text-sm">
           <span className={cn('nums font-medium', isActive ? 'text-accent-red' : 'text-ui-gray')}>{summary}</span>
-          <ChevronDown size={18} className={cn('text-ui-gray transition-transform duration-300', isOpen && 'rotate-180')} />
+          <ChevronDownIcon size={18} className={cn('text-ui-gray transition-transform duration-300', isOpen && 'rotate-180')} />
         </span>
       </button>
 

@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { RotateCcw, SkipForward, Bell, BellOff, Minimize, Maximize, X, Play, Pause } from 'lucide-react';
+import { BellIcon, BellOffIcon, CloseIcon, CollapseIcon, ExpandIcon, PauseIcon, PlayIcon, ResetIcon, SkipIcon } from './icons';
 import { RunDialog } from './RunDialog';
 import { useAwayAlerts } from '../hooks/useAwayAlerts';
 import { useLockScreen } from '../hooks/useLockScreen';
 import { SafelightIcon } from './SafelightIcon';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { formatTime, cn } from '../lib/utils';
 import { ENTER, EXIT, SETTLE } from '../lib/motion';
 import { PhaseBar } from './PhaseBar';
@@ -103,8 +103,6 @@ export const Timer: React.FC<TimerProps> = ({
   const [isMuted, setIsMuted] = useState(false);
   const [isAgitating, setIsAgitating] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(initialSession?.countdownRemaining ?? null);
-  const [flashVisible, setFlashVisible] = useState(false);
-  const [flashKey, setFlashKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isImmersiveFallback, setIsImmersiveFallback] = useState(false);
   const [wakeLockUnavailable, setWakeLockUnavailable] = useState(false);
@@ -114,7 +112,6 @@ export const Timer: React.FC<TimerProps> = ({
   const isMutedRef = useRef(isMuted);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const ownsFullscreenRef = useRef(false);
-  const reduceMotion = useReducedMotion();
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const lastAgitationCueRef = useRef<string | null>(null);
@@ -134,7 +131,10 @@ export const Timer: React.FC<TimerProps> = ({
   const sessionReportedRef = useRef(false);
   const lastCountdownCueRef = useRef<number | null>(null);
 
-  const AGITATION_ALERT_SECONDS = 5;
+  // How late a throttled tab may still sound a cue, and how long the cue shows:
+  // about as long as one round of inversions.
+  const AGITATION_LATE_SECONDS = 5;
+  const AGITATION_SHOW_SECONDS = 10;
   const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator;
   const isImmersiveMode = isFullscreen || isImmersiveFallback;
 
@@ -184,16 +184,6 @@ export const Timer: React.FC<TimerProps> = ({
       setAudioFailed(true);
       console.error('Failed to resume audio context:', error);
     });
-  };
-
-  const triggerFlash = () => {
-    if (settings.agitationFlashMode === 'off') {
-      return;
-    }
-
-    setFlashVisible(false);
-    setFlashKey((current) => current + 1);
-    setFlashVisible(true);
   };
 
   const exitFullscreen = async () => {
@@ -456,6 +446,30 @@ export const Timer: React.FC<TimerProps> = ({
     isMutedRef.current = isMuted;
   }, [isMuted]);
 
+  // Fullscreen is a fixed face: nothing behind or inside it may scroll, except
+  // controls that genuinely overflow on very short screens.
+  useEffect(() => {
+    const shell = containerRef.current;
+    if (!isImmersiveMode || !shell) return;
+
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    root.style.overflow = 'hidden';
+
+    const holdStill = (event: TouchEvent) => {
+      for (let el = event.target as HTMLElement | null; el && el !== shell; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return;
+      }
+      if (event.cancelable) event.preventDefault();
+    };
+
+    shell.addEventListener('touchmove', holdStill, { passive: false });
+    return () => {
+      root.style.overflow = previousOverflow;
+      shell.removeEventListener('touchmove', holdStill);
+    };
+  }, [isImmersiveMode]);
+
   useEffect(() => {
     const handleFullscreenChange = () => {
       setIsFullscreen(document.fullscreenElement === containerRef.current);
@@ -486,7 +500,6 @@ export const Timer: React.FC<TimerProps> = ({
       setAgitationOverride(null);
     }
     setIsAgitating(false);
-    setFlashVisible(false);
     lastAgitationCueRef.current = null;
   }, [currentPhaseIndex, initialSession, phases]);
 
@@ -524,16 +537,15 @@ export const Timer: React.FC<TimerProps> = ({
     }
 
     const cycleTime = elapsed % agitationInterval;
-    const agitating = elapsed > 0 && cycleTime < AGITATION_ALERT_SECONDS;
+    const agitating = elapsed >= agitationInterval && cycleTime < AGITATION_SHOW_SECONDS;
     const agitationDetails = getAgitationDescription(effectiveMode);
 
     // A throttled tab can skip the exact second; still cue while agitation is due.
-    if (crossedAgitationPoint(previousElapsed, elapsed, agitationInterval) && cycleTime < AGITATION_ALERT_SECONDS) {
+    if (crossedAgitationPoint(previousElapsed, elapsed, agitationInterval) && cycleTime < AGITATION_LATE_SECONDS) {
       const cueKey = `${currentPhaseIndex}:${Math.floor(elapsed / agitationInterval)}`;
 
       if (lastAgitationCueRef.current !== cueKey) {
         lastAgitationCueRef.current = cueKey;
-        triggerFlash();
         if (!cuesScheduledRef.current) {
           playBeep(440, 0.2); // Agitation start beep
         }
@@ -813,7 +825,6 @@ export const Timer: React.FC<TimerProps> = ({
     countdownEndsAtRef.current = null;
     phaseStartedAtRef.current = null;
     setIsAgitating(false);
-    setFlashVisible(false);
     lastAgitationCueRef.current = null;
     setTimeLeft(phases[currentPhaseIndex].duration);
   };
@@ -939,27 +950,21 @@ export const Timer: React.FC<TimerProps> = ({
     </button>
   );
 
+  // Dialogs keep the normal colours, so the cue steps aside while one is open.
+  const cue = !isAgitating || prompt || pending ? undefined
+    : settings.agitationFlashMode === 'full' ? 'screen'
+      : settings.agitationFlashMode === 'border' ? 'border' : 'dial';
+
   return (
     <motion.div
       ref={containerRef}
-      drag="x"
-      dragConstraints={{ left: 0, right: 0 }}
-      dragElastic={0.14}
-      onDragEnd={(_event, info) => {
-        if (info.offset.x < -90) {
-          if (frozen && nextPhase && !pending && !overrun) setPrompt('skip');
-        }
-      }}
+      // The view itself never follows the finger; only the gesture is read.
       onPanEnd={(_event, info) => {
-        // Swipe down exits immersive mode without hunting for a button.
-        if (
-          isImmersiveMode &&
-          info.offset.y > 90 &&
-          Math.abs(info.offset.y) > Math.abs(info.offset.x)
-        ) {
-          void exitFullscreen();
-        }
+        const left = -info.offset.x;
+        if (left > 90 && left > 2 * Math.abs(info.offset.y) &&
+          frozen && nextPhase && !pending && !overrun && !prompt) setPrompt('skip');
       }}
+      data-cue={cue}
       data-immersive={isImmersiveMode}
       className={cn(
         'timer-shell relative flex w-full flex-col landscape:flex-row',
@@ -998,27 +1003,7 @@ export const Timer: React.FC<TimerProps> = ({
           </button>}
         </RunDialog>
       ) : null}
-      <AnimatePresence>
-        {flashVisible ? (
-          <motion.div
-            key={flashKey}
-            initial={{ opacity: 0 }}
-            // The border variant spares photosensitive eyes a full-screen flash.
-            animate={{
-              opacity: settings.agitationFlashMode === 'border'
-                ? [0, 0.85, 0]
-                : reduceMotion ? [0, 0.14, 0] : [0, 0.22, 0],
-            }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: reduceMotion ? 0.18 : 0.6, times: [0, 0.2, 1], ease: 'easeOut' }}
-            onAnimationComplete={() => setFlashVisible(false)}
-            className={cn(
-              'pointer-events-none absolute inset-0',
-              settings.agitationFlashMode === 'border' ? 'border-4 border-accent-red' : 'bg-accent-red',
-            )}
-          />
-        ) : null}
-      </AnimatePresence>
+      {cue === 'border' ? <div className="timer-cue-border" aria-hidden="true" /> : null}
 
       <div className="timer-main relative flex min-w-0 flex-1 flex-col items-center justify-center gap-4 p-4 md:p-6">
         <div className={cn('flex w-full max-w-xl items-center gap-3', isImmersiveMode && 'timer-immersive-exit')}>
@@ -1029,7 +1014,7 @@ export const Timer: React.FC<TimerProps> = ({
               className="icon-btn"
               aria-label="Exit session"
             >
-              <X size={22} />
+              <CloseIcon size={22} />
             </button>
           ) : null}
           <PhaseBar phases={phases} current={{ index: currentPhaseIndex, elapsed: phaseElapsed }} />
@@ -1040,7 +1025,7 @@ export const Timer: React.FC<TimerProps> = ({
               className="icon-btn"
               aria-label="Leave fullscreen"
             >
-              <Minimize size={20} />
+              <CollapseIcon size={20} />
             </button>
           ) : null}
         </div>
@@ -1100,11 +1085,11 @@ export const Timer: React.FC<TimerProps> = ({
           </AnimatePresence>
 
           {/* Fixed height, so the time never shifts as cues come and go. */}
-          <div className="nums mt-2 flex h-6 items-center font-semibold">
+          <div className="timer-cue-label nums flex items-center font-semibold">
             {isAgitating ? (
-              <span className="text-lg font-bold">Agitate now</span>
+              <span className="timer-cue-now font-extrabold">Agitate now</span>
             ) : nextCue !== null && !isCountingDown ? (
-              <span className="text-ui-gray">Agitate in {formatTime(nextCue)}</span>
+              <span className={isActive && nextCue <= 10 ? 'text-lg font-bold text-white' : 'text-ui-gray'}>Agitate in {formatTime(nextCue)}</span>
             ) : null}
           </div>
         </TimerDial>
@@ -1152,9 +1137,9 @@ export const Timer: React.FC<TimerProps> = ({
               !isCountingDown && !isActive && 'btn-primary',
             )}
           >
-            {isCountingDown ? <><X size={20} /><span>Cancel</span></>
-              : isActive ? <><Pause size={20} fill="currentColor" /><span>Pause</span></>
-                : <><Play size={20} fill="currentColor" /><span>Start</span></>}
+            {isCountingDown ? <><CloseIcon size={20} /><span>Cancel</span></>
+              : isActive ? <><PauseIcon size={20} /><span>Pause</span></>
+                : <><PlayIcon size={20} /><span>Start</span></>}
           </button>
         )}
 
@@ -1175,12 +1160,12 @@ export const Timer: React.FC<TimerProps> = ({
 
         <div className="timer-icon-controls flex gap-1">
           {iconButton(isMuted ? 'Unmute timer sounds' : 'Mute timer sounds', isMuted ? 'Unmute' : 'Mute',
-            isMuted ? <BellOff size={20} /> : <Bell size={20} />, { onClick: toggleMute })}
-          {iconButton('Reset current phase', 'Reset', <RotateCcw size={20} />, {
+            isMuted ? <BellOffIcon size={20} /> : <BellIcon size={20} />, { onClick: toggleMute })}
+          {iconButton('Reset current phase', 'Reset', <ResetIcon size={20} />, {
             disabled: !frozen || !!pending || !!overrun,
             onClick: () => setPrompt('reset'),
           })}
-          {iconButton('Skip current phase', 'Skip', <SkipForward size={20} />, {
+          {iconButton('Skip current phase', 'Skip', <SkipIcon size={20} />, {
             disabled: !frozen || !nextPhase || !!pending || !!overrun,
             onClick: () => setPrompt('skip'),
           })}
@@ -1190,7 +1175,7 @@ export const Timer: React.FC<TimerProps> = ({
             <SafelightIcon size={20} lit={isSafelight} />,
             { onClick: onToggleTheme, 'aria-pressed': isSafelight, className: isSafelight ? 'text-accent-red' : undefined },
           ) : null}
-          {!isImmersiveMode ? iconButton('Enter fullscreen', 'Full', <Maximize size={20} />, {
+          {!isImmersiveMode ? iconButton('Enter fullscreen', 'Full', <ExpandIcon size={20} />, {
             onPointerDown: handleFullscreenButtonPointerDown,
             onClick: handleFullscreenButtonClick,
           }) : null}

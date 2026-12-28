@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertTriangle, CheckCircle2, ChevronDown, Clock3, XCircle } from 'lucide-react';
+import { ChevronDownIcon, ClockIcon, DoneIcon, StoppedIcon, WarningIcon } from './icons';
 import { EmptyState } from './EmptyState';
 import { ENTER, SETTLE, reveal } from '../lib/motion';
 import { cn, formatTime } from '../lib/utils';
@@ -34,17 +34,17 @@ const STATUS_META = {
   completed: {
     label: 'Completed',
     className: 'text-emerald-300',
-    Icon: CheckCircle2,
+    Icon: DoneIcon,
   },
   partial: {
     label: 'Partial',
     className: 'text-amber-300',
-    Icon: AlertTriangle,
+    Icon: WarningIcon,
   },
   aborted: {
     label: 'Aborted',
     className: 'text-accent-red',
-    Icon: XCircle,
+    Icon: StoppedIcon,
   },
 } as const;
 
@@ -133,7 +133,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   if (sessions.length === 0) {
     return (
       <EmptyState
-        icon={Clock3}
+        icon={ClockIcon}
         title="No session history yet"
         subtitle="Run a development timer to build a local record of completed, partial, and aborted sessions."
               />
@@ -188,7 +188,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   <span className="display-nums block text-xl text-white">{formatTime(durationSeconds)}</span>
                   <span>{session.phasesCompleted}/{session.recipe.phases.length} phases</span>
                 </span>
-                <ChevronDown
+                <ChevronDownIcon
                   size={20}
                   className={cn('shrink-0 text-ui-gray transition-transform duration-300', expanded && 'rotate-180')}
                 />

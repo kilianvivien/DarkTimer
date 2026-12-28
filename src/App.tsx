@@ -1,31 +1,12 @@
+import { HelpGuide } from './components/HelpGuide';
 import { RecipeDial } from './components/RecipeDial';
 import React, { Suspense, lazy, startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ManualTimerForm, type ManualFormState } from './components/ManualTimerForm';
-import { GithubIcon } from './components/GithubIcon';
 import { SafelightIcon } from './components/SafelightIcon';
 import { DevRecipe, type Session } from './services/recipe';
 import { deletePreset, savePreset, updatePreset } from './services/presets';
 import type { Preset } from './services/presets';
-import {
-  Sparkles,
-  CircleQuestionMark,
-  Library,
-  Settings,
-  Sliders,
-  FlaskConical,
-  Ellipsis,
-  Share,
-  Plus,
-  ToggleRight,
-  House,
-  Menu,
-  RotateCcw,
-  Download,
-  X,
-  Check,
-  CircleAlert,
-  WifiOff,
-} from 'lucide-react';
+import { AlertIcon, BottleIcon, CheckIcon, CloseIcon, DialIcon, EllipsisIcon, FilmIcon, GearIcon, HomeIcon, SearchIcon, MenuIcon, OfflineIcon, PlusIcon, QuestionIcon, ResetIcon, SaveIcon, ShareUpIcon, ToggleIcon } from './components/icons';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { cn } from './lib/utils';
 import { SETTLE, SLIDE, pageVariants, reveal } from './lib/motion';
@@ -99,11 +80,11 @@ const SettingsMenu = lazy(() => loadSettingsMenu().then((module) => ({ default: 
 const SessionView = lazy(() => loadSessionView().then((module) => ({ default: module.SessionView })));
 
 const NAV_ITEMS: { view: View; label: string; Icon: React.FC<{ size?: number; className?: string }> }[] = [
-  { view: 'manual',   label: 'Manual',   Icon: Sliders },
-  { view: 'ai',       label: 'Find',       Icon: Sparkles },
-  { view: 'library',  label: 'Library',  Icon: Library },
-  { view: 'chems',    label: 'Chems',    Icon: FlaskConical },
-  { view: 'settings', label: 'Settings', Icon: Settings },
+  { view: 'manual',   label: 'Manual',   Icon: DialIcon },
+  { view: 'ai',       label: 'Find',       Icon: SearchIcon },
+  { view: 'library',  label: 'Library',  Icon: FilmIcon },
+  { view: 'chems',    label: 'Chems',    Icon: BottleIcon },
+  { view: 'settings', label: 'Settings', Icon: GearIcon },
 ];
 const SWIPEABLE_VIEWS: View[] = ['manual', 'ai', 'library', 'chems', 'settings'];
 
@@ -145,41 +126,14 @@ function isIOSDevice(): boolean {
 }
 
 const INSTALL_STEP_ICONS = {
-  ellipsis: Ellipsis,
-  share: Share,
-  plus: Plus,
-  toggle: ToggleRight,
-  home: House,
-  menu: Menu,
-  download: Download,
+  ellipsis: EllipsisIcon,
+  share: ShareUpIcon,
+  plus: PlusIcon,
+  toggle: ToggleIcon,
+  home: HomeIcon,
+  menu: MenuIcon,
+  download: SaveIcon,
 } as const;
-
-const HELP_TOPICS = [
-  {
-    title: 'Manual',
-    body: 'Build a recipe from scratch: choose the process, film, developer, dilution, ISO, and temperature. Set the duration and agitation for each bath, then save it or start immediately.',
-  },
-  {
-    title: 'Find',
-    body: 'Enter your film and developer to look for a starting point. Find times checks the chart and cache locally. Only Ask Gemini or Ask Mistral sends a query online.',
-  },
-  {
-    title: 'Run the Timer',
-    body: 'Review the recipe and developer compensation before starting. The dial empties as the bath runs, and the marks around it show when to agitate. An interrupted session can be resumed.',
-  },
-  {
-    title: 'Library',
-    body: 'Recipes holds reusable presets saved from Manual or Find. History records completed and interrupted sessions so you can inspect what was run and quickly reuse a proven setup.',
-  },
-  {
-    title: 'Chemistry',
-    body: 'Track developer and fixer batches by mix date, expiry, and roll count. Capacity and age warnings help you decide when chemistry should be checked or replaced.',
-  },
-  {
-    title: 'Settings',
-    body: 'Set development defaults and display mode, manage local API keys, choose alerts and cues, configure chemistry tracking, and control saved history and app data.',
-  },
-];
 
 export default function App() {
   const [recipe, setRecipe] = useState<DevRecipe | null>(null);
@@ -660,7 +614,7 @@ export default function App() {
                 className="press-feedback panel flex w-full items-center gap-4 p-4 text-left [overflow-wrap:anywhere]"
                 onClick={() => handleStartTimer(latest.recipe, latest.run)}
               >
-                <RotateCcw size={20} className="shrink-0 text-accent-red" />
+                <ResetIcon size={20} className="shrink-0 text-accent-red" />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">Repeat last completed run</span>
                   <span className="mt-0.5 block text-sm text-ui-gray">
@@ -781,7 +735,7 @@ export default function App() {
         className="header-btn bg-dark-raised text-white"
         aria-label="How to use"
       >
-        <CircleQuestionMark size={20} />
+        <QuestionIcon size={20} />
       </button>
     </>
   );
@@ -871,7 +825,7 @@ export default function App() {
         <AnimatePresence initial={false}>
           {!pwaUpdate.isOnline && view !== 'timer' ? (
             <Notice key="offline">
-              <WifiOff size={20} className="mt-0.5 shrink-0 text-accent-red" />
+              <OfflineIcon size={20} className="mt-0.5 shrink-0 text-accent-red" />
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">Offline</p>
                 <p className="mt-0.5 text-sm leading-relaxed text-ui-gray">
@@ -965,44 +919,13 @@ export default function App() {
 
       <AnimatePresence>
         {showHelp ? (
-          <Sheet
+          <HelpGuide
             key="help"
-            label="How to use DarkTimer"
             onClose={() => setShowHelp(false)}
-            className="help-modal-panel"
-          >
-            <div className="help-modal-header flex items-center justify-between bg-dark-panel">
-              <h2 className="text-xl font-bold">How to use DarkTimer</h2>
-              <button
-                type="button"
-                onClick={() => setShowHelp(false)}
-                className="icon-btn -mr-2"
-                aria-label="Close help"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <p className="leading-relaxed text-ui-gray">
-              Choose a workflow, prepare the recipe, then review every phase before starting. Recipes, chemistry, and session history stay on this device.
-            </p>
-            <dl className="help-modal-grid mt-6 grid grid-cols-1 gap-x-8 gap-y-5">
-              {HELP_TOPICS.map(({ title, body }) => (
-                <div key={title}>
-                  <dt className="font-semibold">{title}</dt>
-                  <dd className="mt-1 text-sm leading-relaxed text-ui-gray">{body}</dd>
-                </div>
-              ))}
-            </dl>
-            <a
-              href="https://github.com/kilianvivien/DarkTimer"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn mt-7 min-h-12 w-full"
-            >
-              <GithubIcon size={18} />
-              Source code on GitHub
-            </a>
-          </Sheet>
+            isSafelight={isSafelight}
+            onToggleTheme={handleToggleSafelight}
+            volume={settings.cueVolume}
+          />
         ) : null}
 
         {resumeSession && view !== 'timer' ? (
@@ -1083,7 +1006,7 @@ export default function App() {
                 className="icon-btn -mr-2 -mt-2"
                 aria-label="Dismiss iPhone safelight tip"
               >
-                <X size={18} />
+                <CloseIcon size={18} />
               </button>
             </div>
           </motion.div>
@@ -1105,8 +1028,8 @@ export default function App() {
               className="flex max-w-md items-center gap-3 rounded-2xl border border-dark-border bg-dark-raised px-4 py-3 text-sm font-medium"
             >
               {toast.tone === 'error'
-                ? <CircleAlert size={18} className="shrink-0 text-accent-red" />
-                : <Check size={18} className="shrink-0 text-accent-red" />}
+                ? <AlertIcon size={18} className="shrink-0 text-accent-red" />
+                : <CheckIcon size={18} className="shrink-0 text-accent-red" />}
               {toast.message}
             </motion.div>
           ) : null}

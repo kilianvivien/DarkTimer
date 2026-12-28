@@ -1,19 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  Bell,
-  Bot,
-  ChevronDown,
-  ChevronRight,
-  Database,
-  Eye,
-  EyeOff,
-  ExternalLink,
-  FlaskConical,
-  Save,
-  Shield,
-  Volume2,
-} from 'lucide-react';
+import { ArchiveIcon, ArrowLeftIcon, BellIcon, ChevronDownIcon, ChevronRightIcon, ExternalLinkIcon, EyeIcon, EyeOffIcon, SaveIcon, ShieldIcon, SparkIcon, TankIcon, VolumeIcon } from './icons';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   AIProvider,
@@ -97,7 +83,7 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({ title, hint, de
           <span className="block font-semibold">{title}</span>
           {hint ? <span className="mt-0.5 block text-sm text-ui-gray">{hint}</span> : null}
         </span>
-        <ChevronDown
+        <ChevronDownIcon
           size={20}
           className={cn('shrink-0 text-ui-gray transition-transform duration-300', open && 'rotate-180')}
         />
@@ -418,7 +404,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
   }> = [
     {
       id: 'development',
-      icon: FlaskConical,
+      icon: TankIcon,
       summary: `${settings.defaultBwTempC}°C B&W · ${settings.defaultColorTempC}°C color`,
     },
     {
@@ -428,17 +414,17 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
     },
     {
       id: 'ai',
-      icon: Bot,
+      icon: SparkIcon,
       summary: `${settings.aiProvider === 'gemini' ? 'Gemini' : 'Mistral'} · ${hasAnyApiKeys(apiKeys) ? 'Key configured' : 'No API key'}`,
     },
     {
       id: 'notifications',
-      icon: Bell,
+      icon: BellIcon,
       summary: settings.notificationsEnabled ? 'Notifications enabled' : 'Notifications off',
     },
     {
       id: 'data',
-      icon: Database,
+      icon: ArchiveIcon,
       summary: `${sessionCount} saved session${sessionCount === 1 ? '' : 's'}`,
     },
   ];
@@ -470,7 +456,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
                   <span className="block font-semibold">{categoryDetails[id].title}</span>
                   <span className="mt-0.5 block truncate text-sm text-ui-gray">{summary}</span>
                 </span>
-                <ChevronRight size={20} className="text-ui-gray transition-transform duration-200 group-hover:translate-x-1" />
+                <ChevronRightIcon size={20} className="text-ui-gray transition-transform duration-200 group-hover:translate-x-1" />
               </button>
             ))}
           </nav>
@@ -478,7 +464,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
       ) : (
         <div className="space-y-2">
           <button type="button" onClick={closeCategory} className="btn btn-quiet -ml-3">
-            <ArrowLeft size={18} />
+            <ArrowLeftIcon size={18} />
             Back to Settings
           </button>
           <PageHeader
@@ -767,7 +753,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
                 className="btn px-4 flex items-center justify-center min-w-[44px]"
                 aria-label={showGeminiKey ? 'Hide Gemini key' : 'Show Gemini key'}
               >
-                {showGeminiKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                {showGeminiKey ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
               </button>
             </div>
           </div>
@@ -777,7 +763,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-accent-red hover:underline text-sm"
           >
-            Open Google AI Studio <ExternalLink size={10} />
+            Open Google AI Studio <ExternalLinkIcon size={10} />
           </a>
         </CollapsibleSection>
 
@@ -818,7 +804,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
                 className="btn px-4 flex items-center justify-center min-w-[44px]"
                 aria-label={showMistralKey ? 'Hide Mistral key' : 'Show Mistral key'}
               >
-                {showMistralKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                {showMistralKey ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
               </button>
             </div>
           </div>
@@ -828,12 +814,12 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-accent-red hover:underline text-sm"
           >
-            Open Mistral API Keys <ExternalLink size={10} />
+            Open Mistral API Keys <ExternalLinkIcon size={10} />
           </a>
         </CollapsibleSection>
 
         <div className="flex items-start gap-3 px-1 py-2">
-          <Shield size={18} className="text-ui-gray mt-0.5 shrink-0" />
+          <ShieldIcon size={18} className="text-ui-gray mt-0.5 shrink-0" />
           <p className="text-sm text-ui-gray leading-relaxed">
             Requests still go directly from your browser to Google or Mistral. Session-only keys are not stored. Remembered keys are stored encrypted.
           </p>
@@ -846,7 +832,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
             disabled={isSaving || isSavingSettings}
             className="btn btn-primary min-h-14 w-full text-base"
           >
-            <Save size={18} />
+            <SaveIcon size={18} />
             <span>{isSaving ? 'Saving API Keys…' : isSavingSettings ? 'Saving Settings…' : 'Save API Keys'}</span>
           </button>
         </div>
@@ -888,7 +874,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
                     onClick={handleRequestPermission}
                     className="btn flex items-center gap-2 px-4 py-2 text-sm"
                   >
-                    <Bell size={14} />
+                    <BellIcon size={14} />
                     Grant Permission
                   </button>
                 )}
@@ -931,26 +917,26 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
                     className="btn flex h-11 w-11 min-w-0 shrink-0 items-center justify-center px-0 py-0"
                     aria-label="Play test beep"
                   >
-                    <Volume2 size={15} />
+                    <VolumeIcon size={15} />
                   </button>
                 </div>
               </div>
 
               <div className="panel space-y-3 p-4 md:p-5">
                 <div>
-                  <p className="font-semibold">Agitation flash</p>
+                  <p className="font-semibold">Agitation light</p>
                   <p className="mt-1 text-sm leading-relaxed text-ui-gray">
-                    Border pulse keeps the cue visible without lighting up the whole screen, which is easier on photosensitive eyes.
+                    The screen turns red for ten seconds each time agitation is due. Border lights only the edge and the dial, which is easier on photosensitive eyes. Dial only is the calmest.
                   </p>
                 </div>
                 <Segmented<AgitationFlashMode>
-                  label="Agitation flash"
+                  label="Agitation light"
                   value={settings.agitationFlashMode}
                   onChange={(value) => handleChange('agitationFlashMode', value)}
                   options={[
-                    { value: 'full', label: 'Full flash' },
+                    { value: 'full', label: 'Full screen' },
                     { value: 'border', label: 'Border' },
-                    { value: 'off', label: 'Off' },
+                    { value: 'off', label: 'Dial only' },
                   ]}
                 />
               </div>

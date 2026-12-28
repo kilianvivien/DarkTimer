@@ -19,6 +19,8 @@
   --color-dark-border: #312e2e;
   --color-accent-red: #ff4a36;
   --color-ui-gray: #aaa5a3;
+  /* The accent again, for surfaces that recolour everything else around it. */
+  --color-cue: #ff4a36;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -42,6 +44,7 @@
     --color-dark-raised: #2a0707;
     --color-dark-border: #3d0b0b;
     --color-accent-red: #ff1a1a;
+    --color-cue: #ff1a1a;
     /* Status colors (completed, partial, warnings) would otherwise stay green and amber. */
     --color-emerald-300: #ff2b2b;
     --color-emerald-500: #ff2b2b;
@@ -312,6 +315,158 @@
   padding: var(--help-modal-pad) var(--help-modal-pad) 0.75rem;
 }
 
+/* Help scenes are built from the real dial at a smaller size. */
+.help-step {
+  touch-action: pan-y;
+  overflow-x: clip;
+}
+
+.help-step-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.help-stage {
+  --dial: 11rem;
+  display: grid;
+  height: 17rem;
+  align-content: center;
+}
+
+/* Every step takes the same room, so the buttons never move under the thumb. */
+.help-words {
+  min-height: 14.5rem;
+}
+
+.help-nav {
+  position: sticky;
+  bottom: calc(var(--help-modal-pad) * -1);
+  z-index: 10;
+  margin: 0 calc(var(--help-modal-pad) * -1) calc(var(--help-modal-pad) * -1);
+  padding: 0.75rem var(--help-modal-pad) var(--help-modal-pad);
+  background: var(--color-dark-panel);
+}
+
+.help-recipe-dial {
+  width: 7.5rem;
+  height: 7.5rem;
+}
+
+.help-phone {
+  --dial: 7.25rem;
+  display: grid;
+  width: 8.75rem;
+  height: 15.5rem;
+  place-content: center;
+  border: 2px solid var(--color-dark-border);
+  border-radius: 1.5rem;
+  background-color: var(--color-dark-bg);
+}
+
+@keyframes help-invert {
+  0%, 15% { transform: rotate(0deg); }
+  45%, 60% { transform: rotate(170deg); }
+  90%, 100% { transform: rotate(0deg); }
+}
+
+.help-tank-invert {
+  animation: help-invert 1.6s ease-in-out infinite;
+}
+
+.help-beam {
+  width: 15rem;
+  height: 6.5rem;
+  margin-top: -1.75rem;
+  transform-origin: top;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--color-cue) 55%, transparent), transparent);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+}
+
+@media (max-height: 740px) and (orientation: portrait) {
+  .help-modal-panel {
+    --help-modal-pad: 1.25rem;
+  }
+
+  .help-modal-header {
+    padding-block: 0.5rem 0;
+  }
+
+  .help-step-bar {
+    min-height: 1.75rem;
+  }
+
+  .help-stage {
+    --dial: 8.75rem;
+    height: 13rem;
+  }
+
+  .help-phone {
+    --dial: 6.5rem;
+    width: 7.75rem;
+    height: 12.5rem;
+  }
+
+  .help-beam {
+    height: 5rem;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .help-modal-panel {
+    --help-modal-pad: 1.25rem;
+    max-width: 44rem;
+  }
+
+  .help-modal-header {
+    padding-block: 0.25rem 0;
+  }
+
+  .help-step-bar {
+    min-height: 1.75rem;
+  }
+
+  .help-stage {
+    --dial: 8.5rem;
+    height: 12.5rem;
+  }
+
+  .help-phone {
+    --dial: 6.5rem;
+    width: 7.75rem;
+    height: 12rem;
+  }
+
+  .help-beam {
+    height: 4.5rem;
+  }
+
+  .help-words {
+    font-size: 0.875rem;
+  }
+
+  .help-nav {
+    padding-block: 0.5rem 0.75rem;
+  }
+
+  .help-nav .btn {
+    min-height: 2.75rem;
+  }
+
+  .help-step-body {
+    flex-direction: row;
+    align-items: center;
+    gap: 1.5rem;
+  }
+
+  .help-stage {
+    flex: 0 0 18rem;
+  }
+
+  .help-words {
+    min-height: 0;
+  }
+}
+
 @media (min-width: 768px) {
   .help-modal-panel {
     --help-modal-pad: 2rem;
@@ -386,17 +541,6 @@
     box-shadow: 0 18px 55px rgba(0, 0, 0, 0.55);
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
-  }
-
-  .help-modal-panel {
-    width: min(58rem, calc(100vw - 9rem));
-    max-width: none;
-    max-height: calc(100dvh - 3rem);
-    --help-modal-pad: 1.75rem;
-  }
-
-  .help-modal-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -502,6 +646,19 @@
 }
 
 /* Beside the recipe card the panel, not the viewport, limits the dial. */
+/* Sideways movement is ours to read as a gesture; fullscreen gives up none. */
+.timer-shell {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.timer-shell[data-immersive="true"] {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
 .timer-main {
   container-type: inline-size;
 }
@@ -544,13 +701,63 @@
   transition: transform 1s linear;
 }
 
-@keyframes agitate-breathe {
-  0%, 100% { opacity: 0.08; }
-  50% { opacity: 0.26; }
+/*
+ * Agitation cue. Everything on the lit area turns black on solid safelight red,
+ * which reads from across the room and in peripheral vision. The pulse stays at
+ * one per second, well under the rate that troubles photosensitive eyes.
+ */
+@keyframes cue-pulse {
+  0%, 100% { background-color: var(--color-cue); }
+  50% { background-color: color-mix(in srgb, var(--color-cue) 72%, black); }
 }
 
-.timer-agitate-glow {
-  animation: agitate-breathe 1.25s ease-in-out infinite;
+@keyframes cue-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+[data-cue="screen"],
+.timer-dial[data-agitating] {
+  --color-white: #000;
+  --color-ui-gray: #000;
+  --color-accent-red: #000;
+  --color-dark-bg: transparent;
+  --color-dark-panel: transparent;
+  --color-dark-raised: rgb(0 0 0 / 0.2);
+  --color-dark-border: rgb(0 0 0 / 0.4);
+  color: #000;
+}
+
+.timer-shell[data-cue="screen"],
+.help-phone[data-cue="screen"] {
+  background-color: var(--color-cue);
+  animation: cue-pulse 1s ease-in-out infinite;
+}
+
+/* The lit screen is the disc. */
+[data-cue="screen"] .timer-cue-disc {
+  display: none;
+}
+
+.timer-cue-border {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border: 0.75rem solid var(--color-cue);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: cue-blink 1s ease-in-out infinite;
+}
+
+.timer-cue-label {
+  height: calc(var(--dial) * 0.13);
+  margin-top: calc(var(--dial) * 0.02);
+}
+
+.timer-cue-now {
+  font-size: calc(var(--dial) * 0.1);
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 
 @media (orientation: portrait) and (max-height: 720px) {
@@ -604,6 +811,8 @@
     gap: 0.625rem;
     justify-content: safe center;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
   }
 
   .timer-icon-label,
@@ -660,10 +869,5 @@
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
-  }
-
-  .timer-agitate-glow {
-    opacity: 0.22;
-    animation: none;
   }
 }

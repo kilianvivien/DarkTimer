@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
-import { ArrowRightLeft, CircleAlert, ExternalLink, Loader2, RotateCcw, Search, Settings, Sparkles, Play } from 'lucide-react';
+import { AlertIcon, ExternalLinkIcon, GearIcon, PlayIcon, ResetIcon, SearchIcon, SparkIcon, SpinnerIcon, SwapIcon } from './icons';
 import { getDevTimes, type DevResponse } from '../services/ai';
 import { AIRecipeError, type AIErrorCode } from '../services/aiErrors';
 import { motion, useReducedMotion } from 'motion/react';
@@ -500,7 +500,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
           disabled={loading || !film.trim() || !developer.trim()}
           className="btn btn-primary min-h-14 w-full text-base"
         >
-          {loading ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
+          {loading ? <SpinnerIcon size={18} className="animate-spin" /> : <SearchIcon size={18} />}
           <span>Find times</span>
         </button>
 
@@ -524,7 +524,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
                 disabled={loading || !film.trim() || !developer.trim()}
                 onClick={() => void executeSearch(currentQuery, provider)}
               >
-                <Sparkles size={18} />
+                <SparkIcon size={18} />
                 Ask {PROVIDER_LABELS[provider]}
               </button>
             ) : null}
@@ -565,7 +565,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
 
       {!loading && !results && !searchError && !hasSearched ? (
         <EmptyState
-          icon={Search}
+          icon={SearchIcon}
           title="Find a darkroom starting point"
           subtitle="Enter a film and developer to search offline. No key required."
         />
@@ -579,7 +579,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
           className="panel space-y-5 p-5 md:p-6"
         >
           <div className="flex items-start gap-3">
-            <CircleAlert size={22} className="mt-0.5 shrink-0 text-accent-red" />
+            <AlertIcon size={22} className="mt-0.5 shrink-0 text-accent-red" />
             <div className="min-w-0">
               <h3 className="text-lg font-bold leading-snug">{searchError.title}</h3>
               <p className="mt-1 leading-relaxed text-ui-gray">{searchError.message}</p>
@@ -598,7 +598,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               disabled={!canAsk || loading}
               className="btn btn-primary min-h-12"
             >
-              <RotateCcw size={14} />
+              <ResetIcon size={14} />
               <span>Retry</span>
             </button>
             <button
@@ -607,7 +607,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
               disabled={!lastSubmittedQuery || loading}
               className="btn min-h-12"
             >
-              {alternateProviderHasKey ? <ArrowRightLeft size={14} /> : <Settings size={14} />}
+              {alternateProviderHasKey ? <SwapIcon size={14} /> : <GearIcon size={14} />}
               <span>{alternateProviderHasKey ? `Try ${PROVIDER_LABELS[alternateProvider]} Instead` : 'Open Settings'}</span>
             </button>
             </>}
@@ -654,7 +654,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
                       className="inline-flex max-w-full items-center gap-1.5 py-1.5 text-sm underline decoration-dark-border underline-offset-4 hover:decoration-accent-red"
                     >
                       <span className="truncate">{webSource.title}</span>
-                      <ExternalLink size={14} className="shrink-0" />
+                      <ExternalLinkIcon size={14} className="shrink-0" />
                     </a>
                   </li>
                 ))}
@@ -708,7 +708,7 @@ export const FilmSearch: React.FC<FilmSearchProps> = ({
                       className="btn btn-primary min-h-12 flex-1"
                       aria-label="Start timer"
                     >
-                      <Play size={18} fill="currentColor" />
+                      <PlayIcon size={18} />
                       Start
                     </button>
                     <button

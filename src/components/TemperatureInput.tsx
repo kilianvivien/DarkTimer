@@ -1,5 +1,5 @@
 import React from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { MinusIcon, PlusIcon } from './icons';
 
 interface TemperatureInputProps {
   value: number;
@@ -14,7 +14,7 @@ export const TemperatureInput: React.FC<TemperatureInputProps> = ({ value, onCha
   return (
     <div className="flex h-12 items-center justify-between rounded-xl border border-dark-border bg-dark-bg focus-within:border-accent-red">
       <button type="button" onClick={decrement} className="icon-btn" aria-label="Decrease temperature">
-        <Minus size={16} />
+        <MinusIcon size={16} />
       </button>
       <input
         type="number"
@@ -25,7 +25,7 @@ export const TemperatureInput: React.FC<TemperatureInputProps> = ({ value, onCha
         step={step}
       />
       <button type="button" onClick={increment} className="icon-btn" aria-label="Increase temperature">
-        <Plus size={16} />
+        <PlusIcon size={16} />
       </button>
     </div>
   );

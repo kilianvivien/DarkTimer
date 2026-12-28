@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { MinusIcon, PlusIcon } from './icons';
 
 interface DurationInputProps {
   /** Names the fields, e.g. "Developer". */
@@ -57,7 +57,7 @@ export const DurationInput: React.FC<DurationInputProps> = ({ label, value, onCh
   return (
     <div className="flex h-12 items-center justify-between rounded-xl border border-dark-border bg-dark-bg focus-within:border-accent-red">
       <button type="button" className="icon-btn" onClick={() => step(-1)} aria-label={`Shorten ${label}`}>
-        <Minus size={16} />
+        <MinusIcon size={16} />
       </button>
       <div className="flex items-center">
         <Part label={`${label} minutes`} value={minutes} onChange={(next) => onChange(next * 60 + seconds)} />
@@ -65,7 +65,7 @@ export const DurationInput: React.FC<DurationInputProps> = ({ label, value, onCh
         <Part label={`${label} seconds`} value={seconds} max={59} onChange={(next) => onChange(minutes * 60 + next)} />
       </div>
       <button type="button" className="icon-btn" onClick={() => step(1)} aria-label={`Lengthen ${label}`}>
-        <Plus size={16} />
+        <PlusIcon size={16} />
       </button>
     </div>
   );

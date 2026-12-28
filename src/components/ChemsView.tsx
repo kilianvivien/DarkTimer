@@ -1,12 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  FlaskConical,
-  Pencil,
-  Plus,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { BottleIcon, CloseIcon, PencilIcon, PlusIcon, TrashIcon, WarningIcon } from './icons';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ENTER, SETTLE, reveal } from '../lib/motion';
@@ -307,17 +300,17 @@ const ChemCard: React.FC<ChemCardProps> = ({
               </div>
               <div className="-mr-2 -mt-1 flex shrink-0 items-center">
                 <button type="button" onClick={() => setIsEditing(true)} className="icon-btn" aria-label={`Edit ${chem.name}`} title="Edit">
-                  <Pencil size={18} />
+                  <PencilIcon size={18} />
                 </button>
                 <button type="button" onClick={onConfirmDelete} className="icon-btn" aria-label={`Delete ${chem.name}`} title="Delete">
-                  <Trash2 size={18} />
+                  <TrashIcon size={18} />
                 </button>
               </div>
             </div>
 
             {warning ? (
               <p className="mt-3 flex items-center gap-2 text-sm font-medium text-amber-300">
-                <AlertTriangle size={16} className="shrink-0" />
+                <WarningIcon size={16} className="shrink-0" />
                 {warning === 'rolls'
                   ? 'Roll limit reached'
                   : chem.expirationDate !== null && chem.expirationDate < Date.now() ? 'Expired' : 'Expiring soon'}
@@ -342,7 +335,7 @@ const ChemCard: React.FC<ChemCardProps> = ({
                 </span>
               </p>
               <button type="button" onClick={onIncrement} className="btn shrink-0" aria-label={`Increment roll count for ${chem.name}`}>
-                <Plus size={18} />
+                <PlusIcon size={18} />
                 Roll
               </button>
             </div>
@@ -455,7 +448,7 @@ export const ChemsView: React.FC<ChemsViewProps> = ({
             aria-expanded={showAddForm}
             className={cn('btn min-h-12', !showAddForm && 'text-accent-red')}
           >
-            {showAddForm ? <X size={18} /> : <Plus size={18} />}
+            {showAddForm ? <CloseIcon size={18} /> : <PlusIcon size={18} />}
             {showAddForm ? 'Cancel' : 'Add Chemistry'}
           </button>
         }
@@ -482,7 +475,7 @@ export const ChemsView: React.FC<ChemsViewProps> = ({
 
         {chems.length === 0 && !showAddForm ? (
           <EmptyState
-            icon={FlaskConical}
+            icon={BottleIcon}
             title="No chemistry tracked yet"
             subtitle="Add a developer or fixer to track its age, roll count, and expiration."
           />
