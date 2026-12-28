@@ -9,6 +9,7 @@ import { batchLabel, matchesDeveloper } from '../services/chemTypes';
 import { SessionLogEditor, type SessionLog } from './HistoryView';
 import { applyDeveloperCompensation, cn, formatTime } from '../lib/utils';
 import { ENTER, SETTLE } from '../lib/motion';
+import { ThemedSelectField } from './ThemedSelectField';
 import { DeveloperCompensationInput, type CompensationMode } from './DeveloperCompensationInput';
 
 interface SessionViewProps {
@@ -120,23 +121,23 @@ export const SessionView: React.FC<SessionViewProps> = ({
           {!locked && !isComplete ? (
             <>
               {(matches.length > 0 || needsSelection) ? (
-                <label className="block space-y-1.5">
-                  <span className="field-label block">Developer batch</span>
-                  <select
-                    aria-label="Developer batch"
-                    className="input-field w-full"
+                <div className="space-y-1.5">
+                  <ThemedSelectField
+                    label="Developer batch"
+                    options={[...matches.map((chem) => chem.id), '']}
                     value={choice ?? '?'}
-                    onChange={(event) => setSelected(event.target.value)}
-                  >
-                    <option disabled value="?">Select a batch or continue untracked</option>
-                    {matches.map((chem) => <option key={chem.id} value={chem.id}>{batchLabel(chem)}</option>)}
-                    <option value="">Continue untracked</option>
-                  </select>
+                    onChange={setSelected}
+                    getOptionLabel={(id) => {
+                      if (id === '') return 'Continue untracked';
+                      const chem = matches.find((match) => match.id === id);
+                      return chem ? batchLabel(chem) : 'Select a batch';
+                    }}
+                  />
                   <span className="block text-sm text-ui-gray">
                     {matchedChem ? batchLabel(matchedChem) : needsSelection ? 'Choose a batch or continue untracked before starting.' : 'Untracked'}
                   </span>
                   {!settings.autoTrackChemRolls ? <span className="block text-sm text-ui-gray">Automatic counting off</span> : null}
-                </label>
+                </div>
               ) : null}
               {developerPhase ? (
                 <p className="nums text-sm font-medium">

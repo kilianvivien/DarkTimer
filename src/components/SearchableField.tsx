@@ -1,7 +1,7 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { motion } from 'motion/react';
-import { cn } from '../lib/utils';
+import { cn, revealInView } from '../lib/utils';
 import type { SearchableOption } from '../services/searchCatalog';
 
 interface SearchableFieldProps {
@@ -35,6 +35,7 @@ export const SearchableField: React.FC<SearchableFieldProps> = ({
   const fieldId = useId();
   const listboxId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const deferredValue = useDeferredValue(value);
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -63,6 +64,10 @@ export const SearchableField: React.FC<SearchableFieldProps> = ({
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
     };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) revealInView(listRef.current);
   }, [isOpen]);
 
   const selectOption = (option: SearchableOption) => {
@@ -133,10 +138,11 @@ export const SearchableField: React.FC<SearchableFieldProps> = ({
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
+            ref={listRef}
             id={listboxId}
             role="listbox"
             aria-label={`${label} suggestions`}
-            className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-xl border border-dark-border bg-dark-panel p-1 shadow-2xl shadow-black"
+            className="popup-list absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-xl border border-dark-border bg-dark-panel p-1 shadow-2xl shadow-black"
           >
             {filteredOptions.length > 0 ? (
               filteredOptions.map((option, index) => (

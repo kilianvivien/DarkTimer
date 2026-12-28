@@ -21,7 +21,7 @@ export const TemperatureInput: React.FC<TemperatureInputProps> = ({ value, onCha
         aria-label="Temperature in °C"
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
-        className="mobile-form-control-inline nums min-w-0 flex-1 rounded-md bg-transparent py-2 text-center font-semibold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="mobile-form-control-inline nums h-11 min-w-0 flex-1 rounded-md bg-transparent text-center font-semibold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         step={step}
       />
       <button type="button" onClick={increment} className="icon-btn" aria-label="Increase temperature">

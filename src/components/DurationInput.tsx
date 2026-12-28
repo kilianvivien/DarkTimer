@@ -39,7 +39,7 @@ const Part: React.FC<PartProps> = ({ label, value, max, onChange }) => {
       }}
       min="0"
       max={max}
-      className="mobile-form-control-inline nums w-10 rounded-md bg-transparent py-2 text-center font-semibold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      className="mobile-form-control-inline nums h-11 w-11 rounded-md bg-transparent text-center font-semibold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
     />
   );
 };

@@ -237,7 +237,7 @@ export const ManualTimerForm: React.FC<ManualTimerFormProps> = ({
       className="w-full space-y-5 md:max-w-5xl xl:max-w-none"
     >
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-6">
-      <section aria-label="Recipe" className="panel grid grid-cols-2 gap-4 p-4 md:p-5 lg:sticky lg:top-20 lg:z-30">
+      <section aria-label="Recipe" className="panel grid grid-cols-2 gap-4 p-4 md:p-5 lg:sticky lg:top-20 lg:z-10 lg:has-[[aria-expanded=true]]:z-30">
         <div className="col-span-2">
           <SearchableField
             label="Film Stock"

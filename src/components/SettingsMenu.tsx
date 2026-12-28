@@ -912,7 +912,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
                     step={5}
                     value={Math.round(settings.cueVolume * 100)}
                     onChange={(event) => handleChange('cueVolume', Number(event.target.value) / 100)}
-                    className="w-full accent-accent-red"
+                    className="slider"
                     aria-label="Cue volume"
                   />
                   <span className="w-12 shrink-0 text-right text-sm tabular-nums text-ui-gray">
@@ -979,7 +979,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
           </div>
 
           {confirmClearHistory ? (
-            <div className="space-y-3 border border-accent-red/30 bg-accent-red/5 p-4">
+            <div className="space-y-3 rounded-xl bg-dark-bg p-4">
               <p className="text-sm text-accent-red">
                 Clear all saved session history?
               </p>
@@ -1031,7 +1031,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
           </div>
 
           {confirmClearAll ? (
-            <div className="space-y-3 border border-accent-red/30 bg-accent-red/5 p-4">
+            <div className="space-y-3 rounded-xl bg-dark-bg p-4">
               <p className="text-sm text-accent-red">
                 Delete everything? This cannot be undone.
               </p>

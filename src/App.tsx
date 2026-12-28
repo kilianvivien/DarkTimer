@@ -2,12 +2,13 @@ import { formatTime } from './lib/utils';
 import React, { Suspense, lazy, startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ManualTimerForm, type ManualFormState } from './components/ManualTimerForm';
 import { GithubIcon } from './components/GithubIcon';
+import { SafelightIcon } from './components/SafelightIcon';
 import { DevRecipe, type Session } from './services/recipe';
 import { deletePreset, savePreset, updatePreset } from './services/presets';
 import type { Preset } from './services/presets';
 import {
   Sparkles,
-  Info,
+  CircleQuestionMark,
   Library,
   Settings,
   Sliders,
@@ -20,7 +21,6 @@ import {
   Menu,
   RotateCcw,
   Download,
-  Lamp,
   X,
   Check,
   CircleAlert,
@@ -31,6 +31,7 @@ import { cn } from './lib/utils';
 import { SETTLE, SLIDE, pageVariants, reveal } from './lib/motion';
 import { PageHeader } from './components/PageHeader';
 import { Sheet } from './components/Sheet';
+import { RunDialog } from './components/RunDialog';
 import { DEFAULT_SETTINGS, saveAiProvider, saveSettings } from './services/settings';
 import {
   useStorageReady,
@@ -180,6 +181,7 @@ export default function App() {
   const [editingPreset, setEditingPreset] = useState<Preset | null>(null);
   const [view, setView] = useState<View>(getInitialView);
   const [showHelp, setShowHelp] = useState(false);
+  const [rollPrompt, setRollPrompt] = useState<{ label: string; answer: (count: boolean) => void } | null>(null);
   const [showIosSafelightAdvice, setShowIosSafelightAdvice] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [navDirection, setNavDirection] = useState(0);
@@ -339,8 +341,13 @@ export default function App() {
     startTransition(() => setView(nextView));
   };
 
-  const handlePanEnd = (_event: PointerEvent, info: { offset: { x: number }; velocity: { x: number } }) => {
+  const handlePanEnd = (_event: PointerEvent, info: { offset: { x: number; y: number }; velocity: { x: number } }) => {
     if (view === 'timer' || window.innerWidth >= 768) {
+      return;
+    }
+
+    // A slanted scroll is still a scroll, not a page change.
+    if (Math.abs(info.offset.x) < Math.abs(info.offset.y) * 1.5) {
       return;
     }
 
@@ -457,11 +464,22 @@ export default function App() {
     await saveAiProvider(provider);
   };
 
+  // Asked in-app: a native confirm would flash a white box in the darkroom.
+  const askToCountRoll = (label: string) => new Promise<boolean>((resolve) => {
+    setRollPrompt({
+      label,
+      answer: (count) => {
+        setRollPrompt(null);
+        resolve(count);
+      },
+    });
+  });
+
   const handleSaveSession = async (session: Session) => {
     const skipped = session.run?.outcomes.some(event => event.action === 'skipped' &&
       session.run?.timerPhases[event.index]?.name.toLowerCase() === 'developer');
     const confirmed = !!(skipped && session.status === 'completed' && settings.autoTrackChemRolls &&
-      session.run?.batch && window.confirm('Developer was skipped. Count a roll for ' + session.run.batch.label + '?'));
+      session.run?.batch && await askToCountRoll(session.run.batch.label));
     const saved = await commitRun(session, settings.autoTrackChemRolls, confirmed);
     void requestPersistentStorage();
     return saved;
@@ -699,23 +717,20 @@ export default function App() {
       <button
         type="button"
         onClick={handleToggleSafelight}
-        className={cn('icon-btn', isSafelight && 'bg-accent-red text-black')}
+        className={cn('header-btn', isSafelight ? 'bg-accent-red text-black' : 'bg-dark-raised text-white')}
         aria-label={themeLabel}
         aria-pressed={isSafelight}
       >
-        <Lamp size={20} />
+        <SafelightIcon size={20} lit={isSafelight} />
+        <span className="header-btn-label">Safelight</span>
       </button>
-      <a
-        href="https://github.com/kilianvivien/DarkTimer"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="icon-btn"
-        aria-label="GitHub repository"
+      <button
+        type="button"
+        onClick={() => setShowHelp(true)}
+        className="header-btn bg-dark-raised text-white"
+        aria-label="How to use"
       >
-        <GithubIcon size={19} />
-      </a>
-      <button type="button" onClick={() => setShowHelp(true)} className="icon-btn" aria-label="How to use">
-        <Info size={20} />
+        <CircleQuestionMark size={20} />
       </button>
     </>
   );
@@ -765,7 +780,7 @@ export default function App() {
           >
             <span className="text-lg font-extrabold tracking-tight [font-stretch:112%]">DARK<span className="text-accent-red">TIMER</span></span>
           </button>
-          <div className="-mr-2 flex items-center gap-1">{renderActions()}</div>
+          <div className="flex items-center gap-2">{renderActions()}</div>
         </div>
       </header>
 
@@ -787,7 +802,7 @@ export default function App() {
           </button>
         </div>
         <div className="tablet-landscape-main-rail contents">{renderNavItems('rail-thumb')}</div>
-        <div className="tablet-landscape-rail-actions hidden w-full flex-col items-center gap-0.5">
+        <div className="tablet-landscape-rail-actions hidden w-full flex-col items-center gap-2">
           {renderActions()}
         </div>
       </nav>
@@ -886,6 +901,17 @@ export default function App() {
         </div>
       </nav>
 
+      {rollPrompt ? (
+        <RunDialog label="Count this roll" close={() => rollPrompt.answer(false)}>
+          <p className="text-lg font-bold">Count a roll?</p>
+          <p className="pb-2 leading-relaxed text-ui-gray [overflow-wrap:anywhere]">
+            The developer bath was skipped. Count this roll against {rollPrompt.label}?
+          </p>
+          <button type="button" className="btn btn-primary min-h-14 text-base" onClick={() => rollPrompt.answer(true)}>Count roll</button>
+          <button type="button" className="btn min-h-12" onClick={() => rollPrompt.answer(false)}>Do not count</button>
+        </RunDialog>
+      ) : null}
+
       <AnimatePresence>
         {showHelp ? (
           <Sheet
@@ -916,6 +942,15 @@ export default function App() {
                 </div>
               ))}
             </dl>
+            <a
+              href="https://github.com/kilianvivien/DarkTimer"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn mt-7 min-h-12 w-full"
+            >
+              <GithubIcon size={18} />
+              Source code on GitHub
+            </a>
           </Sheet>
         ) : null}
 
@@ -984,7 +1019,7 @@ export default function App() {
             role="status"
           >
             <div className="mx-auto flex max-w-md items-start gap-3 rounded-2xl border border-dark-border bg-dark-panel p-4">
-              <Lamp size={20} className="mt-0.5 shrink-0 text-accent-red" />
+              <SafelightIcon lit size={20} className="mt-0.5 shrink-0 text-accent-red" />
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">iPhone safelight tip</p>
                 <p className="mt-1 text-sm leading-relaxed text-ui-gray">

@@ -6,6 +6,7 @@ import {
   parseBackup,
   requestPersistentStorage,
 } from '../services/backup';
+import { revealInView } from '../lib/utils';
 import { importStoredData, type StoredDataImport } from '../services/storage';
 
 export const BackupSection: React.FC = () => {
@@ -165,7 +166,7 @@ export const BackupSection: React.FC = () => {
       />
 
       {message ? <p className="text-sm text-ui-gray" role="status">{message}</p> : null}
-      {error ? <p className="text-sm text-accent-red" role="alert">{error}</p> : null}
+      {error ? <p className="text-sm text-accent-red scroll-mb-32" role="alert" ref={revealInView}>{error}</p> : null}
     </div>
   );
 };

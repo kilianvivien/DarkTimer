@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { RotateCcw, SkipForward, Bell, BellOff, Minimize, Maximize, X, Play, Pause, Lamp } from 'lucide-react';
+import { RotateCcw, SkipForward, Bell, BellOff, Minimize, Maximize, X, Play, Pause } from 'lucide-react';
+import { RunDialog } from './RunDialog';
+import { SafelightIcon } from './SafelightIcon';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { formatTime, cn } from '../lib/utils';
 import { ENTER, EXIT, SETTLE } from '../lib/motion';
@@ -53,22 +55,6 @@ const AGITATION_CHOICES: { value: AgitationMode; label: string }[] = [
   { value: 'every-30s', label: '30 sec' },
   { value: 'stand', label: 'Stand' },
 ];
-
-function RunDialog({ children, close }: { children: React.ReactNode; close?: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal?.();
-    if (!dialog.open) dialog.open = true;
-    return () => dialog.close?.();
-  }, []);
-  return <dialog ref={ref} aria-label="Run controls" onCancel={event => {
-    event.preventDefault();
-    close?.();
-  }} className="run-dialog m-auto w-88 max-w-[94vw] rounded-3xl bg-dark-panel p-5 text-white">
-    <div className="grid gap-2">{children}</div>
-  </dialog>;
-}
 
 export const Timer: React.FC<TimerProps> = ({
   recipeSnapshot,
@@ -1142,8 +1128,9 @@ export const Timer: React.FC<TimerProps> = ({
               onChange={changeAgitation}
               options={AGITATION_CHOICES}
             />
+            {/* Mid-run a sound warning takes this line, so nothing is pushed off screen. */}
             <p className="timer-agitation-detail text-center text-sm text-ui-gray" role="status">
-              {agitationDetails ?? 'Stand, no agitation.'}
+              {(frozen && audioStatus) || (agitationDetails ?? 'Stand, no agitation.')}
             </p>
           </div>
         ) : null}
@@ -1162,7 +1149,7 @@ export const Timer: React.FC<TimerProps> = ({
           {onToggleTheme ? iconButton(
             isSafelight ? 'Switch to standard theme' : 'Switch to safelight theme',
             isSafelight ? 'Standard' : 'Safelight',
-            <Lamp size={20} />,
+            <SafelightIcon size={20} lit={isSafelight} />,
             { onClick: onToggleTheme, 'aria-pressed': isSafelight, className: isSafelight ? 'text-accent-red' : undefined },
           ) : null}
           {!isImmersiveMode ? iconButton('Enter fullscreen', 'Full', <Maximize size={20} />, {
@@ -1171,10 +1158,10 @@ export const Timer: React.FC<TimerProps> = ({
           }) : null}
         </div>
 
-        {audioStatus ? (
+        {audioStatus && !frozen ? (
           <div className="flex min-h-11 items-center justify-center gap-3 text-sm text-ui-gray">
             <span>{audioStatus}</span>
-            {!frozen && !isMuted && !noAudio ? <button className="btn shrink-0" onClick={() => {
+            {!isMuted && !noAudio ? <button className="btn shrink-0" onClick={() => {
               primeAudio();
               playBeep(440, 0.2);
               clearTimeout(testCue.current);

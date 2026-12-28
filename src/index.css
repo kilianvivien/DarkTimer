@@ -109,7 +109,8 @@
     outline-offset: 2px;
   }
 
-  @media (max-width: 767px) {
+  /* Under 16px, iPhones and iPads zoom the page when a field is tapped. */
+  @media (max-width: 767px), (pointer: coarse) {
     input,
     select,
     textarea {
@@ -152,6 +153,11 @@
     @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ui-gray;
   }
 
+  /* Header controls sit on a filled shape so they read as buttons, not decoration. */
+  .header-btn {
+    @apply inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold;
+  }
+
   .badge {
     @apply inline-flex shrink-0 items-center gap-1 rounded-md bg-dark-raised px-2 py-0.5 text-xs font-medium text-ui-gray;
   }
@@ -191,6 +197,7 @@
  */
 .btn,
 .icon-btn,
+.header-btn,
 .press-feedback {
   transition:
     transform 380ms var(--ease-out),
@@ -204,6 +211,7 @@
 
 .btn:not(:disabled):active,
 .icon-btn:not(:disabled):active,
+.header-btn:active,
 .press-feedback:not(:disabled):active {
   filter: brightness(1.15);
   transition-duration: 60ms;
@@ -211,6 +219,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .btn:not(:disabled):active,
+  .header-btn:active,
   .press-feedback:not(:disabled):active {
     transform: scale(0.97);
   }
@@ -242,6 +251,38 @@
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1;
+}
+
+/* Keeps an opened list clear of the header and the bottom navigation. */
+.popup-list {
+  scroll-margin: 4.5rem 0 calc(env(safe-area-inset-bottom) + 6.5rem);
+}
+
+/* Full-height hit area with a thumb large enough for a wet finger. */
+.slider {
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  border-radius: 999px;
+  background: linear-gradient(var(--color-ui-gray) 0 0) center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-accent-red);
+}
+
+.slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-accent-red);
 }
 
 .mobile-form-control-inline {
@@ -286,7 +327,8 @@
   transform: translateY(-50%);
 }
 
-@media (min-width: 768px) {
+/* Mouse only: touch devices keep 16px so tapping a field never zooms the page. */
+@media (min-width: 768px) and (pointer: fine) {
   .input-field,
   .mobile-form-control-inline,
   .mobile-form-control-compact {
@@ -322,6 +364,11 @@
     display: flex;
   }
 
+  /* The rail is too narrow for the word; the button keeps its accessible name. */
+  .tablet-landscape-rail-actions .header-btn-label {
+    display: none;
+  }
+
   .tablet-landscape-rail-brand {
     width: 5.5rem;
   }
@@ -350,6 +397,21 @@
 
   .help-modal-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Short screens have no room for bars that stay put while scrolling. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .start-bar {
+    position: static;
+  }
+
+  .tablet-landscape-hide {
+    position: relative;
+  }
+
+  .popup-list {
+    max-height: 9.5rem;
   }
 }
 
@@ -412,10 +474,6 @@
     padding: 0.25rem;
   }
 
-  .tablet-landscape-rail-actions > button,
-  .tablet-landscape-rail-actions > a {
-    width: 44px;
-  }
 }
 
 ::-webkit-scrollbar {

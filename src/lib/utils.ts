@@ -19,3 +19,9 @@ export function applyDeveloperCompensation(phases: DevPhase[], percent: number):
   const added = Math.round(phases[idx].duration * percent / 100);
   return phases.map((p, i) => i === idx ? { ...p, duration: p.duration + added } : p);
 }
+
+/** Scrolls just enough to clear the fixed bars; `.popup-list` holds the margins. */
+export function revealInView(element: HTMLElement | null) {
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  element?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+}

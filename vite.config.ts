@@ -50,7 +50,7 @@ export default defineConfig(() => {
           id: '/',
           name: 'DarkTimer',
           short_name: 'DarkTimer',
-          description: 'A utilitarian darkroom timer for analog film development.',
+          description: 'A darkroom timer for analog film development.',
           lang: 'en',
           categories: ['utilities', 'photo'],
           theme_color: '#000000',

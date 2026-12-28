@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { motion } from 'motion/react';
-import { cn } from '../lib/utils';
+import { cn, revealInView } from '../lib/utils';
 
 interface ThemedSelectFieldProps {
   getOptionLabel?: (option: string) => string;
@@ -24,6 +24,7 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [opensUp, setOpensUp] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -34,7 +35,7 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
     const rect = containerRef.current?.getBoundingClientRect();
     if (rect) {
       const spaceBelow = window.innerHeight - rect.bottom;
-      setOpensUp(spaceBelow < 300 && rect.top > spaceBelow);
+      setOpensUp(spaceBelow < 360 && rect.top > spaceBelow);
     }
     setActiveIndex(preferredIndex);
     setIsOpen(true);
@@ -67,9 +68,14 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      optionRefs.current[activeIndex]?.focus();
+      optionRefs.current[activeIndex]?.focus({ preventScroll: true });
+      optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
     }
   }, [activeIndex, isOpen]);
+
+  useEffect(() => {
+    if (isOpen) revealInView(listRef.current);
+  }, [isOpen]);
 
   return (
     <div ref={containerRef} className="min-w-0 space-y-1.5">
@@ -104,7 +110,7 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
           aria-controls={listboxId}
           aria-labelledby={`${labelId} ${valueId}`}
         >
-          <span id={valueId}>{getOptionLabel(value)}</span>
+          <span id={valueId} className="min-w-0 truncate">{getOptionLabel(value)}</span>
           <ChevronDown
             size={16}
             className={cn('shrink-0 text-ui-gray transition-transform', isOpen && 'rotate-180')}
@@ -116,11 +122,12 @@ export const ThemedSelectField: React.FC<ThemedSelectFieldProps> = ({
             initial={{ opacity: 0, y: opensUp ? 6 : -6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
+            ref={listRef}
             id={listboxId}
             role="listbox"
             aria-labelledby={labelId}
             className={cn(
-              'absolute right-0 z-30 max-h-64 min-w-full overflow-y-auto rounded-xl border border-dark-border bg-dark-panel p-1 shadow-2xl shadow-black',
+              'popup-list absolute right-0 z-30 max-h-64 min-w-full max-w-[calc(100vw-3rem)] overflow-y-auto rounded-xl border border-dark-border bg-dark-panel p-1 shadow-2xl shadow-black',
               opensUp ? 'bottom-full mb-2' : 'top-full mt-2',
             )}
           >
